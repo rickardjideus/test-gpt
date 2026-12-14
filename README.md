@@ -5,7 +5,7 @@ Ett kartspel för två spelare. En ort i Sverige eller en huvudstad i Europa vis
 - **Samma skärm:** spelarna turas om på en enhet.
 - **Online:** en spelare skapar ett spel och får en fyrsiffrig kod. Den andra öppnar samma adress, väljer Online och skriver in koden. Ingen inloggning behövs.
 
-Onlineläget kopplar ihop de två webbläsarna direkt med [PeerJS](https://peerjs.com/) och använder PeerJS gratis kopplingsserver för att de ska hitta varandra. Ingen speldata sparas någonstans.
+Onlineläget skickar spelarnas drag via en publik MQTT-server (HiveMQ, med EMQX och Mosquitto som reserv). Det fungerar genom alla vanliga nät, även mobilnät och jobbnät. Varje spelare delar bara sitt namn, sin låsta gissning och om den är redo för nästa ort. Servern är öppen, så skicka inget hemligt som spelarnamn.
 
 ## Filer
 
