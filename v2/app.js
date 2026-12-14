@@ -1,0 +1,941 @@
+/* Närmast vinner 2.0
+   Spelmotorn (kartor, projektioner, poäng, bildfrågor och onlineprotokoll) är densamma som i originalversionen.
+   Gränssnitt, avslöjandesekvens, ljud och resedagbok är nya. */
+"use strict";
+(()=>{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const km=(a,b)=>{const r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*6371*Math.asin(Math.min(1,Math.sqrt(h)))};
+const fmt=d=>d<10?d.toFixed(1).replace(".",","):Math.round(d).toLocaleString("sv-SE");
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const clean=s=>String(s||"").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e]/g,"").trim().slice(0,16);
+const RM=matchMedia("(prefers-reduced-motion: reduce)");
+const MOB=matchMedia("(max-width:899px)");
+const DATA="../data/";
+const COLV=["#E87850","#47C5B5"];
+const MAPNAME={se:"Sverige",eu:"Europa",world:"Världen"};
+const RESA={se:"Sverigeresan",eu:"Europaresan",world:"Jorden runt"};
+const TRIP={5:"Weekend",10:"Roadtrip",15:"Expedition"};
+const LVN={1:"Turisten",2:"Upptäckaren",3:"Kartografen"};
+
+// ---------- Inställningar (egen nyckel för version 2.0) ----------
+const LS="narmast-vinner-v2";
+let PREF={};try{PREF=JSON.parse(localStorage.getItem(LS)||"{}")||{}}catch(e){PREF={}}
+const savePref=()=>{try{localStorage.setItem(LS,JSON.stringify(PREF))}catch(e){}};
+let S={names:[PREF.n1||"Spelare 1",PREF.n2||"Spelare 2"],rounds:[5,10,15].includes(PREF.rounds)?PREF.rounds:10,level:[1,2,3].includes(PREF.level)?PREF.level:2,map:["se","eu","world"].includes(PREF.map)?PREF.map:"se",play:PREF.play=="online"?"online":"local"};
+
+// ---------- Ljud (Web Audio, inga ljudfiler) ----------
+const SND={on:PREF.sound!==false,ctx:null};
+function ac(){
+ if(!SND.on)return null;
+ try{if(!SND.ctx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;SND.ctx=new C()}if(SND.ctx.state=="suspended")SND.ctx.resume()}catch(e){return null}
+ return SND.ctx;
+}
+function tone(f,t0,dur,type,g,f2){const c=ac();if(!c)return;const t=c.currentTime+t0,o=c.createOscillator(),v=c.createGain();o.type=type||"sine";o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);v.gain.setValueAtTime(0.0001,t);v.gain.exponentialRampToValueAtTime(g||.1,t+.01);v.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(v);v.connect(c.destination);o.start(t);o.stop(t+dur+.05)}
+function noise(t0,dur,g,freq,q){const c=ac();if(!c)return;const n=Math.max(1,Math.floor(c.sampleRate*dur)),b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);const s=c.createBufferSource();s.buffer=b;const f=c.createBiquadFilter();f.type="bandpass";f.frequency.value=freq||2000;f.Q.value=q||1;const v=c.createGain();v.gain.value=g||.1;s.connect(f);f.connect(v);v.connect(c.destination);s.start(c.currentTime+t0)}
+const sfx={
+ pin(){noise(0,.03,.35,4200,5);tone(2100,0,.045,"triangle",.04)},
+ lock(){noise(0,.07,.25,700,1.2);tone(392,0,.1,"triangle",.1);tone(784,.08,.18,"triangle",.1)},
+ suspense(){let t=0;for(let i=0;i<16;i++){noise(t,.05,.05+.012*i,1400+i*70,2.5);t+=.105-i*.004}tone(160,0,1.25,"sine",.05,440)},
+ target(){tone(1046.5,0,.55,"sine",.09);tone(1568,.07,.7,"sine",.06)},
+ tick(){tone(1400,0,.035,"square",.018)},
+ win(){[523.25,659.25,783.99,1046.5].forEach((f,i)=>tone(f,i*.1,.32,"triangle",.09));tone(1568,.42,.7,"sine",.06)},
+ tie(){tone(659,0,.22,"triangle",.08);tone(659,.22,.34,"triangle",.08)},
+ score(){tone(1568,0,.1,"sine",.07);tone(2093,.07,.2,"sine",.05)},
+ ui(){tone(880,0,.035,"triangle",.035)},
+ fanfare(){[392,523.25,659.25,783.99,1046.5].forEach((f,i)=>tone(f,i*.12,.4,"triangle",.09));[523.25,659.25,783.99].forEach(f=>tone(f,.66,1.1,"sine",.05))}
+};
+const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+function setSound(on){
+ SND.on=on;PREF.sound=on;savePref();
+ $("snd").setAttribute("aria-pressed",on);$("snd").setAttribute("aria-label",on?"Stäng av ljudet":"Slå på ljudet");
+ $("mSound").textContent="Ljud: "+(on?"på":"av");
+ if(on)sfx.ui();
+}
+
+// ---------- Karta ----------
+let SWE=null,NB=null,LAKES=null,BORD=null,EU=null,euLoading=false,WGEO=null,wgLoading=false;
+let W=600,H=1000,proj,path,MODE="se",K=1,PXU=1;
+const svg=d3.select("#map").attr("preserveAspectRatio","xMidYMid meet");
+const g=svg.append("g"),base=g.append("g");
+// Nålar och linjer ligger i ett eget lager ovanpå, så att den detaljerade kartan inte ritas om vid varje animationsbild.
+const ovl=d3.select("#ovl").attr("preserveAspectRatio","xMidYMid meet"),g2=ovl.append("g"),lay=g2.append("g"),layL=lay.append("g"),layM=lay.append("g");
+// ritar polygoner med mjuka kurvor genom mittpunkterna
+function smooth(geo){
+ const rings=[];let cur;
+ d3.geoPath(proj,{moveTo(x,y){cur=[[x,y]];rings.push(cur)},lineTo(x,y){cur.push([x,y])},closePath(){},arc(){}})(geo);
+ const f=v=>Math.round(v*100)/100;let s="";
+ for(const r of rings){const n=r.length;if(n<3)continue;
+  const m=i=>{const a=r[i],b=r[(i+1)%n];return f((a[0]+b[0])/2)+","+f((a[1]+b[1])/2)};
+  s+="M"+m(n-1);for(let i=0;i<n;i++)s+="Q"+f(r[i][0])+","+f(r[i][1])+" "+m(i);s+="Z"}
+ return s;
+}
+const projSE=()=>d3.geoTransverseMercator().rotate([-16,-62]).fitExtent([[30,30],[570,970]],{type:"MultiPoint",coordinates:[[10.95,55.33],[24.17,69.06],[11.1,69.06],[24.17,55.33]]});
+const projEU=()=>d3.geoAzimuthalEqualArea().rotate([-12,-52]).fitExtent([[10,10],[990,890]],{type:"MultiPoint",coordinates:[[-24,35],[40,35],[-10,71],[38,68],[34,34]]});
+function setMap(mode){
+ MODE=mode;base.selectAll("*").remove();
+ document.body.classList.toggle("globe-mode",mode=="world");
+ if(mode=="se"){W=600;H=1000;proj=projSE()}
+ else if(mode=="world"){W=1000;H=1000;proj=d3.geoOrthographic().clipAngle(90).translate([W/2,H/2]).scale(GS0).rotate(GROT0);GL.last=d3.zoomIdentity;g.attr("transform",null);g2.attr("transform",null);K=1}
+ else{W=1000;H=900;proj=projEU()}
+ path=d3.geoPath(proj);
+ svg.attr("viewBox",`0 0 ${W} ${H}`);ovl.attr("viewBox",`0 0 ${W} ${H}`);
+ base.append("rect").attr("class","sea-rect").attr("x",-6000).attr("y",-6000).attr("width",14000).attr("height",14000);
+ if(mode=="se"){
+  base.append("path").attr("class","grat").attr("d",path(d3.geoGraticule().step([5,2])()));
+  if(SWE){
+   base.selectAll(".nb").data(NB.features).join("path").attr("class","nb").attr("d",smooth);
+   base.append("path").attr("class","land").attr("d",smooth(SWE));
+   base.append("path").attr("class","lake").attr("d",smooth(LAKES));
+   base.append("path").attr("class","bord").attr("d",path(BORD));
+  }
+ }else if(mode=="world"){
+  base.append("path").attr("class","ocean");base.append("path").attr("class","grat");base.append("g").attr("class","glob");
+  GL.lo=false;globeDraw();
+  if(!WGEO)loadWorld();
+ }else{
+  base.append("path").attr("class","grat").attr("d",path(d3.geoGraticule().step([10,10])()));
+  if(EU)base.selectAll(".eu").data(EU.features).join("path").attr("class","land").attr("d",smooth);
+  else loadEU();
+ }
+ zoom.translateExtent(mode=="world"?[[-Infinity,-Infinity],[Infinity,Infinity]]:[[-W*.4,-H*.25],[W*1.4,H*1.25]]);
+ svg.call(zoom.transform,d3.zoomIdentity);
+ measure();drawOverlay();coordLabel();
+}
+function measure(){const m=svg.node().getScreenCTM();PXU=m&&m.a?1/m.a:1}
+// ---------- Jordglob ----------
+const GS0=440,GROT0=[-10,-25];
+let GL={last:null,lo:false,raf:0,idle:0};
+const gvis=ll=>{const r=proj.rotate();return d3.geoDistance(ll,[-r[0],-r[1]])<Math.PI/2-1e-6};
+function globeDraw(){
+ if(MODE!="world")return;
+ base.select(".ocean").attr("d",path({type:"Sphere"}));
+ base.select(".grat").attr("d",path(d3.geoGraticule10()));
+ if(WGEO)base.select(".glob").selectAll("path").data((GL.lo?WGEO.lo:WGEO.hi).features).join("path").attr("class","land").attr("d",path);
+ drawOverlay();
+}
+function globeFrame(){
+ GL.lo=true;
+ if(!GL.raf)GL.raf=requestAnimationFrame(()=>{GL.raf=0;globeDraw()});
+ clearTimeout(GL.idle);GL.idle=setTimeout(()=>{GL.lo=false;globeDraw();coordLabel()},200);
+}
+function rotBy(dx,dy){const r=proj.rotate(),c=180/Math.PI/proj.scale();proj.rotate([r[0]+dx*c,Math.max(-89,Math.min(89,r[1]-dy*c)),0])}
+function globeZoom(e){
+ const t=e.transform,l=GL.last||t;GL.last=t;K=1;
+ if(Math.abs(t.k-l.k)>1e-9){
+  let px=t.x+t.k*(l.x-t.x)/(t.k-l.k),py=t.y+t.k*(l.y-t.y)/(t.k-l.k);
+  if(!isFinite(px)||!isFinite(py)){const tr=proj.translate();px=tr[0];py=tr[1]}
+  const ll=proj.invert([px,py]);
+  proj.scale(GS0*t.k);
+  if(ll&&isFinite(ll[0])&&gvis(ll)){const q=proj(ll);rotBy(px-q[0],py-q[1])}
+ }else rotBy(t.x-l.x,t.y-l.y);
+ globeFrame();
+}
+function globeTo(rot,sc,dur,tr){
+ svg.interrupt();
+ tr=tr||[W/2,H/2];
+ const r0=proj.rotate(),s0=proj.scale(),t0=proj.translate();
+ let l1=rot[0];while(l1-r0[0]>180)l1-=360;while(l1-r0[0]<-180)l1+=360;
+ svg.property("__zoom",d3.zoomIdentity.scale(sc/GS0));GL.last=svg.property("__zoom");
+ if(!dur||RM.matches){proj.rotate([l1,rot[1],0]).scale(sc).translate(tr);GL.lo=false;globeDraw();coordLabel();return}
+ svg.transition().duration(dur).ease(d3.easeCubicInOut).tween("globe",()=>u=>{
+  proj.rotate([r0[0]+(l1-r0[0])*u,r0[1]+(rot[1]-r0[1])*u,0]).scale(s0*Math.pow(sc/s0,u)).translate([t0[0]+(tr[0]-t0[0])*u,t0[1]+(tr[1]-t0[1])*u]);GL.lo=u<1;globeDraw()})
+  .on("end",coordLabel);
+}
+const zoom=d3.zoom().scaleExtent([1,40]).clickDistance(6)
+ .on("zoom",e=>{if(MODE=="world"){globeZoom(e);return}g.attr("transform",e.transform);g2.attr("transform",e.transform);K=e.transform.k;drawOverlay()})
+ .on("end",()=>{if(MODE!="world")coordLabel()});
+svg.call(zoom).on("dblclick.zoom",null);
+const resetZoom=(t=500)=>MODE=="world"?globeTo(t?proj.rotate():GROT0,GS0,t):(t&&!RM.matches?svg.transition().duration(t).call(zoom.transform,d3.zoomIdentity):(svg.interrupt(),svg.call(zoom.transform,d3.zoomIdentity)));
+d3.select("#zin").on("click",()=>{svg.transition().duration(250).call(zoom.scaleBy,1.8);sfx.ui()});
+d3.select("#zout").on("click",()=>{svg.transition().duration(250).call(zoom.scaleBy,1/1.8);sfx.ui()});
+d3.select("#zreset").on("click",()=>{resetZoom();sfx.ui()});
+addEventListener("resize",()=>{measure();drawOverlay();setVars()});
+// Koordinater för kartans mitt (expeditionsdetalj)
+const dms=(v,p,n)=>{const a=Math.abs(v),d=Math.floor(a),m=Math.round((a-d)*60);return `${m==60?d+1:d}°${String(m==60?0:m).padStart(2,"0")}′ ${v>=0?p:n}`};
+function coordLabel(){
+ let ll=null;
+ if(MODE=="world"){const r=proj.rotate();ll=[-r[0],-r[1]]}
+ else{const t=d3.zoomTransform(svg.node());const m=svg.node().getScreenCTM(),rc=svg.node().getBoundingClientRect();if(!m||!rc.width)return;const u=[(rc.left+rc.width/2-m.e)/m.a,(rc.top+rc.height/2-m.f)/m.d];ll=proj.invert(t.invert(u))}
+ if(!ll||!isFinite(ll[0]))return;
+ let lon=((ll[0]+540)%360)-180;
+ $("maplabel").textContent=`${dms(ll[1],"N","S")} · ${dms(lon,"E","W")}`;
+}
+async function loadEU(){
+ if(euLoading)return;euLoading=true;
+ hintMap("Laddar Europakartan …");
+ try{
+  const r=await fetch(DATA+"europa.json");if(!r.ok)throw 0;EU=await r.json();
+  if(MODE=="eu"){const tr=d3.zoomTransform(svg.node());setMap("eu");svg.call(zoom.transform,tr)}
+  setTurn();
+ }catch(e){euLoading=false;hintMap("Europakartan kunde inte laddas. Kontrollera nätet och ladda om sidan.")}
+}
+async function loadWorld(){
+ if(wgLoading)return;wgLoading=true;
+ hintMap("Laddar jordgloben …");
+ try{
+  const r=await fetch(DATA+"varlden.json");if(!r.ok)throw 0;WGEO=await r.json();
+  if(MODE=="world")globeDraw();
+  setTurn();
+ }catch(e){wgLoading=false;hintMap("Jordgloben kunde inte laddas. Kontrollera nätet och ladda om sidan.")}
+}
+function hintMap(t){$("maphint").textContent=t||""}
+
+// ---------- Nålar, mål och avståndslinjer ----------
+let OV={pins:[],tgt:null,prog:0,showTgt:false};
+const PIN="M0,0 C-3,-8 -13,-14 -13,-25 A13,13 0 1 1 13,-25 C13,-14 3,-8 0,0Z";
+function posOf(d){
+ const ll=[d.ll[1],d.ll[0]],q=proj(ll);
+ d.x=q?q[0]:0;d.y=q?q[1]:0;d.hid=!q||(MODE=="world"&&!gvis(ll));
+}
+function lineD(p,t,k){
+ if(MODE=="world"){const a=[p.ll[1],p.ll[0]],b=[t.ll[1],t.ll[0]];return path({type:"LineString",coordinates:[a,d3.geoInterpolate(a,b)(k)]})||""}
+ return `M${p.x},${p.y}L${p.x+(t.x-p.x)*k},${p.y+(t.y-p.y)*k}`;
+}
+function drawOverlay(){
+ if(!proj)return;
+ const t=OV.tgt&&OV.showTgt?OV.tgt:null;
+ for(const p of OV.pins)posOf(p);
+ if(t)posOf(t);
+ const lines=t&&OV.prog>0?OV.pins:[];
+ layL.selectAll("path.ln").data(lines,d=>d.i).join("path").attr("class","ln").attr("stroke",d=>COLV[d.i]).attr("d",d=>lineD(d,t,OV.prog));
+ const s=PXU/K;
+ const items=[...OV.pins,...(t?[t]:[])];
+ layM.selectAll("g.mk").data(items,d=>d.key).join(enter=>{
+  const e=enter.append("g").attr("class","mk");
+  e.each(function(d){
+   const m=d3.select(this);
+   if(d.key=="t"){
+    m.append("circle").attr("class","pulse").attr("r",16).attr("fill","none").attr("stroke","#E8B85A").attr("stroke-width",2.5);
+    m.append("circle").attr("class","pulse b").attr("r",16).attr("fill","none").attr("stroke","#E8B85A").attr("stroke-width",2);
+    m.append("circle").attr("r",11).attr("fill","#E8B85A").attr("stroke","#102D32").attr("stroke-width",2.5);
+    m.append("circle").attr("r",4).attr("fill","#102D32");
+    m.append("text").attr("class","tgtl").attr("text-anchor","middle").attr("y",34).text(d.name);
+   }else{
+    const b=m.append("g").attr("class","body");
+    b.append("ellipse").attr("cx",0).attr("cy",0).attr("rx",7).attr("ry",2.6).attr("fill","#102D32").attr("opacity",.35);
+    b.append("path").attr("d",PIN).attr("fill",COLV[d.i]).attr("stroke","#F4EBD8").attr("stroke-width",2.5);
+    b.append("circle").attr("cy",-25).attr("r",8.5).attr("fill","#F4EBD8");
+    b.append("text").attr("class","pinl").attr("text-anchor","middle").attr("y",-20.5).attr("fill",COLV[d.i]).text(d.ini);
+    const k=m.append("g").attr("class","kmg").attr("transform","translate(14,-30)");
+    k.append("rect").attr("rx",5).attr("height",24).attr("fill",COLV[d.i]).attr("stroke","#102D32").attr("stroke-width",1.5);
+    k.append("text").attr("class","kml").attr("x",8).attr("y",17.5).attr("fill","#102D32");
+   }
+  });
+  return e;
+ }).attr("transform",d=>`translate(${d.x},${d.y}) scale(${s})`).style("display",d=>d.hid?"none":null)
+ .each(function(d){
+  if(d.key=="t")return;
+  const m=d3.select(this);
+  const dr=d.drop==null?1:d.drop;
+  m.select(".body").attr("transform",`translate(0,${-(1-dr)*70})`).attr("opacity",Math.min(1,dr*2.2));
+  const kg=m.select(".kmg");
+  if(d.label==null){kg.style("display","none")}
+  else{kg.style("display",null);const txt=d.label;kg.select("text").text(txt);kg.select("rect").attr("width",16+txt.length*8.6)}
+ });
+}
+
+// ---------- Bilder från Wikipedia/Wikimedia Commons (Världen) ----------
+let WIMG={},wP=null;
+const BADIMG=/map|karte|carte|locator|location|logo|flag|coat|collage|montage|diagram|plan\b|\.svg$|seal|emblem|icon|panorama.*360/i;
+const strip=h=>{const d=document.createElement("div");d.innerHTML=String(h||"");return d.textContent.replace(/\s+/g," ").trim()};
+async function wikiJSON(u){const r=await fetch(u);if(!r.ok)throw new Error("http "+r.status);return r.json()}
+function prepWorld(){
+ return wP||(wP=(async()=>{
+  const titles=WORLD.map(w=>w[4]);const name={};
+  for(let i=0;i<titles.length;i+=50){
+   const t=titles.slice(i,i+50);
+   const j=await wikiJSON("https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&piprop=thumbnail|name&pithumbsize=1280&titles="+encodeURIComponent(t.join("|")));
+   const q=j.query||{},map={};
+   for(const n of [...(q.normalized||[]),...(q.redirects||[])])map[n.to]=n.from;
+   const back=x=>{let k=x;for(let n=0;n<3&&map[k];n++)k=map[k];return k};
+   for(const p of Object.values(q.pages||{}))if(p.pageimage&&p.thumbnail&&p.thumbnail.source)name[back(p.title)]={file:p.pageimage,src:p.thumbnail.source};
+  }
+  const files=[...new Set(Object.values(name).map(v=>v.file))],meta={};
+  for(let i=0;i<files.length;i+=50){
+   const f=files.slice(i,i+50).map(x=>"File:"+x);
+   const j=await wikiJSON("https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=extmetadata|mime|size&iiextmetadatafilter=Artist|LicenseShortName&titles="+encodeURIComponent(f.join("|")));
+   const q=j.query||{},nm={};for(const n of q.normalized||[])nm[n.to]=n.from;
+   for(const p of Object.values(q.pages||{})){
+    const ii=p.imageinfo&&p.imageinfo[0];if(!ii||p.missing!==undefined)continue;
+    const em=ii.extmetadata||{};
+    meta[(nm[p.title]||p.title).replace(/^File:/,"").replace(/ /g,"_")]={mime:ii.mime,w:ii.width,artist:strip(em.Artist&&em.Artist.value).slice(0,80),lic:strip(em.LicenseShortName&&em.LicenseShortName.value),page:p.title};
+   }
+  }
+  for(const w of WORLD){
+   const n=name[w[4]];if(!n)continue;
+   const m=meta[n.file.replace(/ /g,"_")];if(!m||!/jpe?g/.test(m.mime)||BADIMG.test(n.file)||m.w<500)continue;
+   WIMG[w[4]]={src:n.src,artist:m.artist||"okänd fotograf",lic:m.lic,page:"https://commons.wikimedia.org/wiki/"+encodeURIComponent(m.page.replace(/ /g,"_"))};
+  }
+  if(!Object.keys(WIMG).length)throw new Error("inga bilder");
+  return WIMG;
+ })().catch(e=>{wP=null;throw e}));
+}
+const credit=(im,link)=>`Foto: ${esc(im.artist)}${im.lic?" · "+esc(im.lic):""} · `+(link?`<a href="${esc(im.page)}" target="_blank" rel="noopener">Wikimedia Commons</a>`:"Wikimedia Commons");
+function showPhoto(c,revealed){
+ const f=$("photo");
+ if(MODE!="world"||!c){f.hidden=true;f.innerHTML="";f.dataset.src="";return}
+ f.hidden=false;
+ const im=WIMG[c[4]];
+ const fail=()=>{f.dataset.src="";f.innerHTML=`<div class="ph">Fotot kunde inte laddas. Gissa var ${esc(c[0])} ligger.</div>`;if(!revealed){$("qname").textContent=c[0];$("qsub").textContent="Var ligger platsen?"}};
+ if(!im){
+  f.innerHTML='<div class="ph">Hämtar fotot …</div>';
+  if(!revealed)prepWorld().then(()=>{if(G&&G.list[G.round]===c&&phase!="reveal")showPhoto(c,false)},()=>{if(G&&G.list[G.round]===c)fail()});
+  return;
+ }
+ if(f.dataset.src!==im.src){
+  f.dataset.src=im.src;
+  f.innerHTML=`<img src="${esc(im.src)}" alt="Foto av platsen du ska gissa" decoding="async"><span class="zh">Förstora</span><figcaption></figcaption>`;
+  f.querySelector("img").onerror=fail;
+ }
+ const fc=f.querySelector("figcaption");if(fc)fc.innerHTML=credit(im,revealed);
+ const i2=f.querySelector("img");if(i2&&revealed)i2.alt="Foto av "+c[0];
+}
+$("photo").addEventListener("click",e=>{const im=e.target.closest("img");if(!im)return;const lb=$("lightbox");lb.querySelector("img").src=im.src;lb.querySelector("img").alt=im.alt;lb.classList.add("on")});
+$("lightbox").onclick=()=>$("lightbox").classList.remove("on");
+function preloadNext(){if(MODE!="world"||!G)return;const n=G.list[G.round+1];const im=n&&WIMG[n[4]];if(im){const i=new Image();i.src=im.src}}
+
+// ---------- Spelmotor ----------
+const LIST=m=>m=="se"?CITIES:m=="eu"?EUC:WORLD;
+let ON=null,G=null,phase="home",pin=null,FX=0,revealDone=false;
+function pool(level,map){
+ let L=LIST(map);
+ if(map=="world"){L=L.filter(c=>WIMG[c[4]]);if(level==1)return L.filter(c=>c[3]==1);if(level==2)return L.filter(c=>c[3]<=2);return L.filter(c=>c[3]>=2)}
+ if(level==1)return L.filter(c=>c[3]==1);
+ if(level==2)return map=="se"?L.filter(c=>c[3]<=2):L.slice();
+ return L.filter(c=>c[3]>=2);
+}
+const newGame=(list,map,level)=>({round:0,list,map,level,rounds:list.length,wins:[0,0],shown:[0,0],tot:[0,0],hist:[],guess:[null,null],order:[0,1],step:0});
+function start(){
+ if(S.map!=MODE)setMap(S.map);
+ const p=shuffle(pool(S.level,S.map).slice());
+ G=newGame(p.slice(0,Math.min(S.rounds,p.length)),S.map,S.level);
+ screen(null);newRound();
+}
+const cur=()=>G.order[G.step];
+const AWN=["Mitt i prick!","Mästarkartograf","På rätt spår","Bra lokalsinne","Vilse på äventyr"];
+const AWT={se:[5,20,50,120],eu:[15,60,180,450],world:[50,250,800,2000]};
+const award=(map,d)=>{const t=AWT[map]||AWT.se;let i=0;while(i<4&&d>t[i])i++;return i};
+const qText=m=>m=="world"?"Var är fotot taget?":m=="eu"?"Var på kartan ligger huvudstaden?":"Var på kartan ligger orten?";
+
+function newRound(){
+ FX++;revealDone=false;
+ document.body.classList.remove("revealed");
+ closeSheet();$("plaque").classList.remove("on");
+ G.order=G.round%2?[1,0]:[0,1];G.step=0;G.guess=[null,null];pin=null;
+ OV={pins:[],tgt:null,prog:0,showTgt:false};drawOverlay();
+ const c=G.list[G.round];
+ $("qeye").textContent=MODE=="world"?"Bildfråga":"Nästa destination";
+ if(MODE=="world"){$("qname").textContent="";$("qname").hidden=true;$("qsub").textContent=qText(MODE);$("photo").dataset.src="";showPhoto(c,false);preloadNext()}
+ else{$("qname").hidden=false;setDest(c[0]);$("qsub").textContent=qText(MODE);showPhoto(null)}
+ renderHeader();renderLog();
+ resetZoom(0);
+ if(ON){phase="guess";setTurn();renderOpp()}else handoff();
+}
+function setDest(name){
+ const el=$("qname");el.textContent=name;el.classList.toggle("long",name.length>14);
+ el.classList.remove("flip");void el.offsetWidth;el.classList.add("flip");
+}
+function handoff(){
+ phase="handoff";pin=null;OV.pins=[];drawOverlay();resetZoom(0);
+ const p=cur(),c=G.list[G.round],other=G.order[1-G.step];
+ $("pass").style.setProperty("--pc",COLV[p]);
+ $("hName").textContent=S.names[p];
+ $("hStage").textContent=`${G.round+1} / ${G.list.length}`;
+ $("hTrip").textContent=MAPNAME[MODE];
+ $("hSeat").textContent=`${G.round+1}${p?"B":"A"}`;
+ $("hDest").textContent=MODE=="world"?"Hemlig – se fotot":c[0];
+ $("hNote").textContent=G.step==0?`${S.names[other]} tittar bort medan du sätter din nål.`:`${S.names[G.order[0]]}s nål är satt och dold. Nu är det din tur.`;
+ screen("handoff");setTurn();
+ setTimeout(()=>$("hoGo").focus({preventScroll:true}),50);
+}
+$("hoGo").onclick=()=>{screen(null);phase="guess";setTurn();sfx.ui()};
+function setTurn(){
+ if(!G||phase=="home")return;
+ if(phase=="guess"||phase=="handoff"){
+  const p=ON?ON.me:cur();
+  $("turn").style.setProperty("--tc",COLV[p]);
+  $("turntxt").textContent=`${S.names[p]}, det är din tur!`;
+  goLabel("lock","Lås min gissning");$("go").disabled=!pin;
+  $("hint").textContent=pin?"Du kan flytta din nål tills du låser svaret.":"Tryck på kartan där du tror att "+(MODE=="world"?"fotot är taget.":"destinationen ligger.");
+  const loading=(MODE=="eu"&&!EU)||(MODE=="world"&&!WGEO)||(MODE=="se"&&!SWE);
+  if(!loading)hintMap(pin||phase!="guess"?"":"Tryck på kartan för att sätta ut din nål");
+ }
+}
+function goLabel(icon,text){
+ $("gotxt").textContent=text;
+ const u=$("go").querySelector("svg");if(u)u.style.display=icon?"":"none";
+}
+svg.on("click",e=>{
+ if(phase!="guess")return;
+ const [x,y]=d3.pointer(e,g.node());
+ const ll=proj.invert([x,y]);
+ if(!ll||!isFinite(ll[0])||!isFinite(ll[1])||(MODE=="world"&&!gvis(ll)))return;
+ const i=ON?ON.me:cur();
+ pin={i,key:"p"+i,ini:(S.names[i]||"?").charAt(0).toUpperCase(),ll:[ll[1],ll[0]],drop:RM.matches?1:0};
+ OV.pins=[pin];
+ animate(260,u=>{pin.drop=u;drawOverlay()},FX,d3.easeBackOut);
+ sfx.pin();buzz(8);setTurn();
+});
+$("go").onclick=()=>{
+ if(ON){onlineGo();return}
+ if(phase=="guess"&&pin){
+  G.guess[cur()]=pin;sfx.lock();buzz(18);
+  if(G.step==0){G.step=1;handoff()}else reveal();
+ }else if(phase=="reveal"&&revealDone){sfx.ui();next()}
+};
+function next(){G.round++;if(G.round>=G.list.length)end();else newRound()}
+
+// Avslöjande: all spellogik räknas ut direkt, animationerna är bara visuella.
+function reveal(){
+ phase="reveal";revealDone=false;
+ const c=G.list[G.round],t=[c[1],c[2]];
+ const d=G.guess.map(p=>km(p.ll,t));
+ const w=d[0]<d[1]?0:d[1]<d[0]?1:-1;
+ if(w>=0)G.wins[w]++;
+ G.tot[0]+=d[0];G.tot[1]+=d[1];
+ const aw=d.map(x=>award(G.map,x));
+ G.hist.push({city:c[0],ll:t,d,w,aw});
+ revealFx(c,d,w,aw);
+}
+function animate(dur,fn,tok,ease){
+ if(RM.matches||!dur){fn(1);return}
+ const t0=performance.now(),e=ease||d3.easeCubicOut;
+ const step=now=>{if(tok!==FX)return;const u=Math.min(1,(now-t0)/dur);fn(e(u));if(u<1)requestAnimationFrame(step)};
+ requestAnimationFrame(step);
+}
+const later=(ms,fn,tok)=>{if(RM.matches){fn();return}setTimeout(()=>{if(tok===FX)fn()},ms)};
+function revealFx(c,d,w,aw){
+ const tok=++FX,rm=RM.matches;
+ document.body.classList.add("revealed");
+ hintMap("");$("go").disabled=true;goLabel(null,"Avslöjar …");
+ $("turn").style.setProperty("--tc","#E8B85A");$("turntxt").textContent="Gissningarna är låsta";
+ $("hint").textContent="Håll i hatten …";
+ if(!rm)sfx.suspense();
+ const t=[c[1],c[2]];
+ OV={pins:G.guess.map((p,i)=>({i,key:"p"+i,ini:(S.names[i]||"?").charAt(0).toUpperCase(),ll:p.ll,drop:rm?1:0,label:null})),tgt:{key:"t",ll:t,name:c[0]},prog:0,showTgt:rm};
+ drawOverlay();
+ buildSheet(c,d,w,aw);
+ fitAll(rm?0:1000);
+ // 1. nålarna landar
+ OV.pins.forEach((p,k)=>later(350+k*170,()=>animate(420,u=>{p.drop=u;drawOverlay()},tok,d3.easeBounceOut),tok));
+ // 2. rätt destination avslöjas
+ later(1150,()=>{OV.showTgt=true;drawOverlay();sfx.target();
+  if(MODE=="world"){$("qname").hidden=false;setDest(c[0]);$("qsub").textContent="Här är fotot taget";showPhoto(c,true)}
+  else $("qsub").textContent="Här ligger "+c[0];
+ },tok);
+ // 3. avståndslinjer och kilometer räknas upp
+ later(1550,()=>{
+  let lastTick=0;
+  animate(1000,u=>{OV.prog=u;OV.pins.forEach(p=>{p.label=fmt(d[p.i]*u)+" km"});drawOverlay();const n=performance.now();if(n-lastTick>80&&u<1){lastTick=n;sfx.tick()}},tok,d3.easeCubicOut);
+ },tok);
+ // 4. vinnaren och poängställningen
+ later(2750,()=>{
+  OV.prog=1;OV.pins.forEach(p=>{p.label=fmt(d[p.i])+" km"});drawOverlay();
+  plaque(w,d);
+  if(w>=0){sfx.win();buzz([30,50,70])}else{sfx.tie();buzz(30)}
+  const bestTier=Math.min(...aw);
+  if(w>=0&&bestTier<=1)confetti([COLV[w],"#E8B85A","#F4EBD8"],bestTier==0?260:140);
+  later(700,()=>{G.shown=G.wins.slice();renderHeader(w);if(w>=0)sfx.score()},tok);
+  // På mobil får skylten synas klart innan resultatarket glider upp (annars täcker de varandra).
+  if(MOB.matches&&!rm)later(1500,()=>{openSheet();countSheet(d,tok)},tok);else{openSheet();countSheet(d,tok)}
+  revealDone=true;
+  $("turntxt").textContent=w<0?"Oavgjort – ingen poäng":`${S.names[w]} tar etappen`;
+  $("turn").style.setProperty("--tc",w<0?"#E8B85A":COLV[w]);
+  $("hint").textContent=G.round+1>=G.list.length?"Det var sista etappen.":"Nästa destination väntar.";
+  const last=G.round+1>=G.list.length;
+  goLabel(null,last?"Till resedagboken →":"Nästa destination →");$("go").disabled=false;
+  if(!ON)$("go").focus({preventScroll:true});
+  renderLog();
+ },tok);
+ if(rm){G.shown=G.wins.slice();renderHeader()}
+}
+function plaque(w,d){
+ const el=$("plaque");
+ el.innerHTML=w<0?`<small>Etapp ${G.round+1}</small><b>Oavgjort!</b>`:`<small>Etapp ${G.round+1}</small><b>${esc(S.names[w])} var närmast!</b>`;
+ el.style.borderColor=w<0?"#E8B85A":COLV[w];
+ el.classList.remove("on");void el.offsetWidth;el.classList.add("on");
+ clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("on"),MOB.matches?1600:2500);
+}
+// Zoomar så att båda gissningarna och rätt plats syns, i den del av kartan som inte täcks av resultatarket.
+function fitRect(){
+ const r=$("stage").getBoundingClientRect();let bottom=r.bottom;
+ if(MOB.matches){const sh=$("sheet");const h=Math.min(sh.scrollHeight,sh.getBoundingClientRect().height||sh.scrollHeight);bottom=Math.max(r.top+160,r.bottom-h)}
+ return {left:r.left,top:r.top,right:r.right,bottom};
+}
+function fitAll(dur){
+ measure();
+ const rect=fitRect(),m=svg.node().getScreenCTM();if(!m)return;
+ const toU=(sx,sy)=>[(sx-m.e)/m.a,(sy-m.f)/m.d];
+ const [ux0,uy0]=toU(rect.left,rect.top),[ux1,uy1]=toU(rect.right,rect.bottom);
+ const pts=[OV.tgt.ll,...OV.pins.map(p=>p.ll)].map(ll=>[ll[1],ll[0]]);
+ if(MODE=="world"){
+  let cen=d3.geoCentroid({type:"MultiPoint",coordinates:pts});if(!isFinite(cen[0])||!isFinite(cen[1]))cen=pts[0];
+  const md=Math.max(...pts.map(p=>d3.geoDistance(p,cen)));
+  const top=uy0+(MOB.matches?0:120*PXU);
+  const half=Math.min(ux1-ux0,uy1-top)/2-(MOB.matches?26:50)*PXU;
+  const minSc=Math.max(half,GS0*.62);
+  // Ligger punkterna på olika sidor av jorden visas rätt plats i mitten, i stället för en för liten glob.
+  if(md>=Math.PI/2*.9)cen=pts[0];
+  const sc=md>=Math.PI/2*.9?Math.max(minSc,Math.min(GS0,half)):Math.max(minSc,Math.min(GS0*14,half/Math.max(Math.sin(md),.01)));
+  globeTo([-cen[0],-cen[1]],sc,dur,[(ux0+ux1)/2,(top+uy1)/2]);
+  return;
+ }
+ const xy=pts.map(p=>proj(p));
+ const xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1]);
+ const bx0=Math.min(...xs),bx1=Math.max(...xs),by0=Math.min(...ys),by1=Math.max(...ys);
+ const padX=90*PXU,padT=(MOB.matches?80:150)*PXU,padB=70*PXU;
+ const maxK=MODE=="se"?14:10;
+ let k=Math.min((ux1-ux0-2*padX)/Math.max(bx1-bx0,1),(uy1-uy0-padT-padB)/Math.max(by1-by0,1));
+ k=Math.max(1,Math.min(maxK,k));
+ const cx=(ux0+ux1)/2,cy=(uy0+padT+uy1-padB)/2;
+ const tr=d3.zoomIdentity.translate(cx-k*(bx0+bx1)/2,cy-k*(by0+by1)/2).scale(k);
+ if(dur)svg.transition().duration(dur).ease(d3.easeCubicInOut).call(zoom.transform,tr);else svg.call(zoom.transform,tr);
+}
+
+// ---------- Resultatarket ----------
+const TROPHY='<svg viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 0 1-10 0z M7 6H4a3 3 0 0 0 3 4 M17 6h3a3 3 0 0 1-3 4 M12 13v4 M8 20h8 M9.5 17h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+const BOOK='<svg class="fico" viewBox="0 0 48 48"><path d="M8 10c6-2 12-1 16 3 4-4 10-5 16-3v28c-6-2-12-1-16 3-4-4-10-5-16-3z M24 13v28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+function factFor(c){return MODE=="se"?FACTS[c[0]]:MODE=="eu"?FACTS_EU[c[0]]:c[5]}
+function buildSheet(c,d,w,aw){
+ const fact=factFor(c),im=MODE=="world"?WIMG[c[4]]:null;
+ const win=w<0?"Oavgjort!":`${esc(S.names[w])} var närmast!`;
+ const tallyA=G.wins[0],tallyB=G.wins[1];
+ $("sheetin").innerHTML=`<div class="rhead"><div class="eyebrow">${TROPHY}Etapp ${G.round+1} · Resultat</div><h2>${win}</h2></div>
+ <div class="rcards">${[0,1].map(i=>`<div class="rc${w==i?" win":""}" style="--pc:${COLV[i]}"><div class="rn">${esc(S.names[i])}</div><div class="rk"><span data-km="${i}">0</span> km</div><div class="rp">${w==i?"+1 poäng":w<0?"Delad etapp":"0 poäng"}</div><div class="award t${aw[i]}">${AWN[aw[i]]}</div></div>`).join("")}</div>
+ <div class="rtally" aria-label="Ställning ${tallyA} mot ${tallyB}"><span class="a">${tallyA}</span><span class="d">–</span><span class="b">${tallyB}</span></div>
+ ${fact?`<div class="fact">${im?`<img class="fimg" src="${esc(im.src)}" alt="" onerror="this.remove()">`:BOOK}<div><b>Visste du att?</b><p>${esc(fact)}</p></div></div>`:""}`;
+ const sh=$("sheet");sh.hidden=false;sh.classList.remove("open","min");setVars();
+}
+function countSheet(d,tok){
+ const els=[...document.querySelectorAll("#sheetin [data-km]")];
+ animate(800,u=>els.forEach(e=>{e.textContent=fmt(d[+e.dataset.km]*u)}),tok);
+}
+function openSheet(){const sh=$("sheet");sh.hidden=false;void sh.offsetWidth;sh.classList.add("open");sh.classList.remove("min");sh.scrollTop=0}
+function closeSheet(){const sh=$("sheet");sh.classList.remove("open","min");if(!MOB.matches)sh.hidden=true;else setTimeout(()=>{if(!sh.classList.contains("open"))sh.hidden=true},500)}
+$("grip").onclick=()=>{const sh=$("sheet");sh.classList.toggle("min");sfx.ui()};
+function setVars(){
+ const ds=document.documentElement.style;
+ ds.setProperty("--acth",$("act").offsetHeight+"px");
+ ds.setProperty("--stageh",$("stage").offsetHeight+"px");
+}
+
+// ---------- Konfetti ----------
+const cv=$("fx"),cx=cv.getContext("2d");let parts=[],raf=0;
+function confetti(colors,n){
+ if(RM.matches)return;
+ const r=cv.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);
+ cv.width=r.width*dpr;cv.height=r.height*dpr;cx.setTransform(dpr,0,0,dpr,0,0);
+ for(let i=0;i<n;i++){const side=i%2;parts.push({x:side?r.width+10:-10,y:r.height*(.25+Math.random()*.35),vx:(side?-1:1)*(3+Math.random()*7),vy:-(5+Math.random()*8),s:5+Math.random()*5,a:Math.random()*6,va:(Math.random()-.5)*.35,c:colors[i%colors.length],w:Math.random()*6.3,life:0})}
+ if(!raf)raf=requestAnimationFrame(tick);
+}
+function tick(){
+ const r=cv.getBoundingClientRect();cx.clearRect(0,0,r.width,r.height);
+ parts=parts.filter(p=>p.y<r.height+30&&p.life<360);
+ for(const p of parts){p.life++;p.vy+=.2;p.vx*=.985;p.vy*=.99;p.x+=p.vx+Math.sin(p.w+p.life/12)*.5;p.y+=p.vy;p.a+=p.va;
+  cx.save();cx.translate(p.x,p.y);cx.rotate(p.a);cx.scale(1,Math.cos(p.life/6+p.w));cx.fillStyle=p.c;cx.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);cx.restore()}
+ raf=parts.length?requestAnimationFrame(tick):0;
+}
+
+// ---------- Poängtavla, etapper och logg ----------
+function renderHeader(bump){
+ if(!G)return;
+ for(const i of [0,1]){$("pn"+i).textContent=S.names[i];$("pv"+i).textContent=G.shown[i]}
+ if(bump===0||bump===1){const el=$("pv"+bump);el.classList.remove("bump");void el.offsetWidth;el.classList.add("bump")}
+ const n=G.list.length;
+ $("stg").textContent=`Etapp ${Math.min(G.round+1,n)} av ${n}`;
+ $("trip").textContent=`${MAPNAME[G.map]} · ${TRIP[n]||n+" etapper"}`;
+ $("dots").innerHTML=G.list.map((_,i)=>{const h=G.hist[i];const done=h&&(i<G.round||(i==G.round&&revealDone));return `<i class="${done?(h.w<0?"wt":"w"+h.w):i==G.round?"now":""}"></i>`}).join("");
+}
+function renderLog(){
+ if(!G)return;
+ const H2=G.hist.slice(0,phase=="reveal"&&!revealDone?G.hist.length-1:G.hist.length);
+ $("log").innerHTML=H2.length?`<h4>Resan hittills</h4><ol>${H2.map((h,n)=>`<li><span class="no">${n+1}</span><span>${esc(h.city)}</span>${h.d.map((x,i)=>`<span class="k${h.w==i?" w"+i:""}">${fmt(x)} km</span>`).join("")}</li>`).join("")}</ol>`:"";
+}
+
+// ---------- Resedagboken ----------
+function end(){
+ phase="end";FX++;closeSheet();document.body.classList.remove("revealed");
+ const n=G.hist.length;
+ let w=G.wins[0]>G.wins[1]?0:G.wins[1]>G.wins[0]?1:G.tot[0]<G.tot[1]?0:G.tot[1]<G.tot[0]?1:-1;
+ const tie=G.wins[0]==G.wins[1];
+ const st=[0,1].map(i=>{
+  const ds=G.hist.map(h=>h.d[i]);const bi=ds.indexOf(Math.min(...ds)),wi=ds.indexOf(Math.max(...ds));
+  const bestAw=Math.min(...G.hist.map(h=>h.aw[i]));const cnt=G.hist.filter(h=>h.aw[i]==bestAw).length;
+  return {tot:G.tot[i],avg:G.tot[i]/n,best:ds[bi],bestC:G.hist[bi].city,worst:ds[wi],worstC:G.hist[wi].city,aw:bestAw,awc:cnt};
+ });
+ const col=i=>`style="--pc:${COLV[i]};color:${COLV[i]}"`;
+ const stat=(label,f)=>`<div class="stat"><div class="sl">${label}</div>${[0,1].map(i=>`<div class="sv" ${col(i)}>${f(st[i],i)}</div>`).join("")}</div>`;
+ $("diary").innerHTML=`<div class="dhead">
+  <div class="kicker">Resedagboken</div><div class="fine" style="letter-spacing:.2em;text-transform:uppercase;font:600 12px var(--cond);margin-top:6px">Expeditionen är avslutad</div>
+  ${medalSVG(w)}
+  <h2>${w<0?"Helt jämnt!":esc(S.names[w])+" vinner!"}</h2>
+  <div class="sub">${RESA[G.map]} · ${n} destinationer · ${LVN[G.level]||""}</div>
+  ${tie&&w>=0?`<div class="fine">Lika många vunna etapper, så den totala sträckan avgjorde.</div>`:""}
+ </div>
+ <div class="dscore">${[0,1].map(i=>`<div style="--pc:${COLV[i]}"><div class="n">${esc(S.names[i])}</div><div class="v">${G.wins[i]}</div><div class="l">Vunna etapper</div></div>`).join("")}</div>
+ <div class="dsec"><h3>Resan i siffror</h3>
+  ${stat("Totalt avstånd från rätt svar",s=>fmt(s.tot)+" km")}
+  ${stat("Genomsnittligt fel",s=>fmt(s.avg)+" km")}
+  ${stat("Bästa gissning",s=>`${fmt(s.best)} km<small>${esc(s.bestC)}</small>`)}
+  ${stat("Sämsta gissning",s=>`${fmt(s.worst)} km<small>${esc(s.worstC)}</small>`)}
+  ${stat("Finaste utmärkelse",s=>`${s.awc}×<small>${AWN[s.aw]}</small>`)}
+ </div>
+ <div class="dsec"><h3>Resrutten</h3><svg class="routemap" id="routemap" role="img" aria-label="Karta över resans destinationer"></svg></div>
+ <div class="dsec"><h3>Etapp för etapp</h3><ul class="legs"><li class="hd"><span></span><span>Destination</span><span class="k">${esc(S.names[0])}</span><span class="k">${esc(S.names[1])}</span></li>${G.hist.map((h,k)=>`<li><span class="no">${k+1}</span><span class="nm">${esc(h.city)}${h.w>=0?`<small>${AWN[h.aw[h.w]]}</small>`:"<small>Oavgjort</small>"}</span>${h.d.map((x,i)=>`<span class="k${h.w==i?" w"+i:""}">${fmt(x)} km</span>`).join("")}</li>`).join("")}</ul></div>
+ <div class="dact"><button class="cta big" id="again">Revansch!</button><div class="row2"><button class="ghost" id="newexp">Ny expedition</button><button class="ghost" id="share"><svg><use href="#i-share"/></svg>Dela resultatet</button></div></div>`;
+ drawRoute();
+ screen("end");$("end").scrollTop=0;
+ if(!RM.matches){sfx.fanfare();if(w>=0)setTimeout(()=>confetti([COLV[w],"#E8B85A","#F4EBD8"],220),300)}
+ $("again").onclick=()=>{sfx.ui();start()};
+ $("newexp").onclick=()=>{sfx.ui();leaveOnline();G=null;phase="setup";screen("setup")};
+ $("share").onclick=()=>shareCard(w,st);
+ if(ON){
+  $("newexp").textContent="Lämna resan";
+  if(ON.host)$("again").onclick=()=>{sfx.ui();ON.cfg=makeCfg();ON.nr.presence({cfg:ON.cfg,g:null,ready:null}).catch(()=>{});startOnline(ON.cfg)};
+  else{$("again").disabled=true;$("again").textContent=`${S.names[0]} startar revanschen`}
+ }
+ $("go").disabled=true;
+}
+function medalSVG(w){
+ const c=w<0?"#E8B85A":COLV[w];let rays="";
+ for(let i=0;i<16;i++){const a=i*22.5;rays+=`<path d="M60 8 l3.5 14 h-7z" fill="#E8B85A" opacity="${i%2?.55:.9}" transform="rotate(${a} 60 60)"/>`}
+ return `<svg class="medal" viewBox="0 0 120 120" aria-hidden="true">${rays}<circle cx="60" cy="60" r="34" fill="#E8B85A"/><circle cx="60" cy="60" r="28" fill="none" stroke="#102D32" stroke-opacity=".35" stroke-width="1.5"/><g transform="translate(36 36) scale(.75)"><use href="#i-rose" width="64" height="64" style="color:#102D32"/></g><circle cx="60" cy="60" r="34" fill="none" stroke="${c}" stroke-width="3"/></svg>`;
+}
+function drawRoute(){
+ const el=d3.select("#routemap");el.selectAll("*").remove();
+ let w,h,p,land=[],nb=[];
+ if(G.map=="se"){w=600;h=1000;p=projSE();if(SWE)land=[SWE];if(NB)nb=NB.features;el.style("max-height","min(64dvh,560px)")}
+ else if(G.map=="eu"){w=1000;h=900;p=projEU();if(EU)land=EU.features}
+ else{w=1000;h=520;p=d3.geoNaturalEarth1().fitExtent([[6,6],[994,514]],{type:"Sphere"});if(WGEO)land=WGEO.lo.features}
+ const pa=d3.geoPath(p);
+ el.attr("viewBox",`0 0 ${w} ${h}`).attr("preserveAspectRatio","xMidYMid meet");
+ if(G.map=="world")el.append("path").attr("d",pa({type:"Sphere"})).attr("fill","#2a5666");
+ el.append("path").attr("class","grat").attr("d",pa(d3.geoGraticule().step(G.map=="se"?[5,2]:[15,15])()));
+ el.selectAll(".nb").data(nb).join("path").attr("class","nb").attr("d",pa);
+ el.selectAll(".land").data(land).join("path").attr("class","land").attr("d",pa);
+ const pts=G.hist.map(x=>[x.ll[1],x.ll[0]]);
+ el.append("path").attr("d",pa({type:"LineString",coordinates:pts})).attr("fill","none").attr("stroke","#102D32").attr("stroke-width",2.2).attr("stroke-dasharray","6 6").attr("opacity",.8).attr("vector-effect","non-scaling-stroke");
+ const r=w/42;
+ const gg=el.selectAll(".st").data(G.hist).join("g").attr("transform",x=>{const q=p([x.ll[1],x.ll[0]]);return `translate(${q[0]},${q[1]})`});
+ gg.append("circle").attr("r",r).attr("fill",x=>x.w<0?"#E8B85A":COLV[x.w]).attr("stroke","#102D32").attr("stroke-width",r/5);
+ gg.append("text").attr("text-anchor","middle").attr("dy",r*.38).attr("font-family","Barlow Condensed, sans-serif").attr("font-weight",700).attr("font-size",r*1.1).attr("fill","#102D32").text((x,k)=>k+1);
+}
+async function shareCard(w,st){
+ sfx.ui();
+ try{await document.fonts.ready}catch(e){}
+ const c=document.createElement("canvas");c.width=1080;c.height=1350;const x=c.getContext("2d");
+ x.fillStyle="#102D32";x.fillRect(0,0,1080,1350);
+ x.strokeStyle="rgba(244,235,216,.06)";x.lineWidth=2;
+ for(let y=80;y<1350;y+=70){x.beginPath();for(let X=0;X<=1080;X+=20)x.lineTo(X,y+Math.sin(X/120+y/90)*14);x.stroke()}
+ x.strokeStyle="rgba(244,235,216,.18)";x.lineWidth=2;x.strokeRect(40,40,1000,1270);
+ const star=(cx0,cy0,R)=>{x.save();x.translate(cx0,cy0);for(let k=0;k<4;k++){x.rotate(Math.PI/2);x.fillStyle="#E8B85A";x.beginPath();x.moveTo(0,-R);x.lineTo(R*.2,-R*.2);x.lineTo(0,0);x.lineTo(-R*.2,-R*.2);x.closePath();x.fill();x.fillStyle="#F4EBD8";x.beginPath();x.moveTo(0,-R);x.lineTo(R*.2,-R*.2);x.lineTo(0,0);x.closePath();x.fill()}x.restore();x.strokeStyle="rgba(232,184,90,.6)";x.lineWidth=3;x.beginPath();x.arc(cx0,cy0,R*1.05,0,7);x.stroke()};
+ star(540,170,70);
+ x.textAlign="center";x.fillStyle="#F4EBD8";x.font="800 96px Fraunces, Georgia, serif";x.fillText("NÄRMAST",540,330);
+ x.fillStyle="#E8B85A";x.font="700 64px 'Barlow Condensed', sans-serif";x.letterSpacing="24px";x.fillText("VINNER",552,405);x.letterSpacing="0px";
+ x.fillStyle="#a9b9b4";x.font="600 30px 'Barlow Condensed', sans-serif";x.fillText(`RESEDAGBOKEN · ${RESA[G.map].toUpperCase()} · ${G.hist.length} DESTINATIONER`,540,470);
+ x.fillStyle="#E8B85A";x.font="800 76px Fraunces, Georgia, serif";
+ const title=w<0?"Helt jämnt!":S.names[w]+" vinner!";let fs=76;while(x.measureText(title).width>940&&fs>40){fs-=4;x.font=`800 ${fs}px Fraunces, Georgia, serif`}x.fillText(title,540,600);
+ [0,1].forEach(i=>{const X=i?760:320;x.fillStyle=COLV[i];x.font="700 40px 'Barlow Condensed', sans-serif";x.fillText(S.names[i].toUpperCase(),X,710);x.font="700 170px 'Barlow Condensed', sans-serif";x.fillText(String(G.wins[i]),X,870);
+  x.font="600 40px 'Barlow Condensed', sans-serif";x.fillText(`${fmt(st[i].avg)} km i snitt`,X,950);x.fillStyle="#a9b9b4";x.font="500 30px Barlow, sans-serif";x.fillText(`Bästa: ${fmt(st[i].best)} km (${st[i].bestC})`.slice(0,40),X,1000)});
+ x.fillStyle="#a9b9b4";x.font="700 100px 'Barlow Condensed', sans-serif";x.fillText("–",540,860);
+ x.fillStyle="rgba(244,235,216,.18)";x.fillRect(140,1080,800,2);
+ x.fillStyle="#F4EBD8";x.font="500 38px Barlow, sans-serif";x.fillText("Två spelare. En värld. Vem kommer närmast?",540,1160);
+ x.fillStyle="#E8B85A";x.font="600 30px 'Barlow Condensed', sans-serif";x.fillText(location.host+location.pathname.replace(/index\.html$/,""),540,1240);
+ c.toBlob(async b=>{
+  if(!b)return;
+  const file=new File([b],"narmast-vinner.png",{type:"image/png"});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"Närmast vinner",text:"Min resedagbok från Närmast vinner"});return}}catch(e){if(e&&e.name=="AbortError")return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="narmast-vinner.png";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
+  toast("Resultatkortet är sparat som bild");
+ },"image/png");
+}
+
+// ---------- Onlinespel (samma protokoll som originalet, egen namnrymd) ----------
+function makeCfg(){
+ const L=LIST(S.map);
+ const ids=shuffle(pool(S.level,S.map).slice()).slice(0,S.rounds).map(c=>L.indexOf(c));
+ return {id:Math.floor(Math.random()*1e9),map:S.map,lv:S.level,ids};
+}
+function validCfg(c){
+ if(!c||typeof c!="object"||!["se","eu","world"].includes(c.map)||!Number.isInteger(c.id)||!Array.isArray(c.ids)||!c.ids.length||c.ids.length>15)return null;
+ const L=LIST(c.map);
+ return c.ids.every(i=>Number.isInteger(i)&&i>=0&&i<L.length)?c:null;
+}
+function oppPeer(){return ON?ON.nr.peers().find(p=>!p.sameTab&&p.presence&&p.presence.code===ON.code&&typeof p.presence.name=="string")||null:null}
+const MQTT_URLS=window.MQTT_URLS||["wss://broker.hivemq.com:8884/mqtt","wss://broker.emqx.io:8084/mqtt","wss://test.mosquitto.org:8081"];
+const BASE="narmast-vinner/v2/";
+function connectOne(url){
+ return new Promise((res,rej)=>{
+  const cl=mqtt.connect(url,{clientId:"nv2-"+Math.random().toString(36).slice(2,12),clean:true,connectTimeout:7000,reconnectPeriod:3000,keepalive:30});
+  const to=setTimeout(()=>{cl.end(true);rej("timeout")},8000);
+  cl.once("connect",()=>{clearTimeout(to);res(cl)});
+  cl.once("error",()=>{clearTimeout(to);cl.end(true);rej("error")});
+ });
+}
+const fresh=d=>d&&typeof d=="object"&&!Array.isArray(d)&&Math.abs(Date.now()-(+d.t||0))<1800000;
+function peerRoom(host,code){
+ return new Promise(async(res,rej)=>{
+  if(!window.mqtt||typeof mqtt.connect!="function"){rej({code:"mqtt-saknas"});return}
+  const mine=BASE+code+"/"+(host?"host":"guest"),theirs=BASE+code+"/"+(host?"guest":"host");
+  let cl=null;
+  for(const url of MQTT_URLS){try{cl=await connectOne(url);break}catch(e){}}
+  if(!cl){rej({code:"ingen-server"});return}
+  const look=(topic,ms)=>new Promise(r=>{
+   let done=false;
+   const fin=d=>{if(done)return;done=true;clearTimeout(to);cl.removeListener("message",h);cl.unsubscribe(topic);r(d)};
+   const h=(tp,buf)=>{if(tp===topic&&buf.length){try{const d=JSON.parse(buf.toString());if(fresh(d))fin(d)}catch(e){}}};
+   const to=setTimeout(()=>fin(null),ms);
+   cl.on("message",h);cl.subscribe(topic,{qos:1});
+  });
+  const other=await look(host?mine:theirs,host?1500:5000);
+  if(host&&other){cl.end(true);rej({code:"unavailable-id"});return}
+  if(!host&&!other){cl.end(true);rej({code:"peer-unavailable"});return}
+  if(!host){const g2=await look(mine,1200);if(g2){cl.end(true);rej({code:"full"});return}}
+  let me={},opp=null,hs=[],conn=true,ch=[];
+  const fire=()=>setTimeout(()=>hs.forEach(h=>h()),0);
+  const pub=()=>{me.t=Date.now();cl.publish(mine,JSON.stringify(me),{retain:true,qos:1})};
+  cl.on("message",(tp,buf)=>{
+   if(tp!==theirs)return;
+   if(!buf.length){opp=null;fire();return}
+   try{const d=JSON.parse(buf.toString());opp=fresh(d)?d:null}catch(e){}
+   fire();
+  });
+  cl.subscribe(theirs,{qos:1});
+  cl.on("connect",()=>{conn=true;ch.forEach(h=>h(true));cl.subscribe(theirs,{qos:1});pub()});
+  cl.on("offline",()=>{conn=false;ch.forEach(h=>h(false))});
+  const hb=setInterval(()=>{if(cl.connected)pub()},15000);
+  const vis=()=>{if(document.visibilityState=="visible"){if(!cl.connected)try{cl.reconnect()}catch(e){}else{pub();cl.unsubscribe(theirs,()=>cl.subscribe(theirs,{qos:1}))}}};
+  document.addEventListener("visibilitychange",vis);
+  res({
+   presence:async p=>{me={...me};for(const k in p){if(p[k]===null)delete me[k];else me[k]=p[k]}pub();fire()},
+   peers:()=>[{sameTab:true,presence:me},...(opp?[{sameTab:false,presence:opp}]:[])],
+   onPeers:h=>{hs.push(h);fire();return()=>{hs=hs.filter(x=>x!=h)}},
+   connected:()=>cl.connected,
+   onConnection:h=>{ch.push(h);return()=>{ch=ch.filter(x=>x!=h)}},
+   leave:()=>{clearInterval(hb);document.removeEventListener("visibilitychange",vis);try{cl.publish(mine,"",{retain:true,qos:1},()=>cl.end())}catch(e){}}
+  });
+ });
+}
+let joining=false;
+async function goOnline(host,code){
+ if(joining)return;joining=true;$("startbtn").disabled=$("joinbtn").disabled=true;
+ try{await goOnline2(host,code)}finally{joining=false;$("startbtn").disabled=$("joinbtn").disabled=false}
+}
+const LMSG=["Ombordstigning pågår","Kaptenen kontrollerar kartorna","Kompassen kalibreras","Väntar på medresenär"];
+async function goOnline2(host,code){
+ const st=host?$("setupst"):$("joinst");
+ st.textContent=host?"Bokar en avgång …":"Söker avgången …";
+ try{
+  await leaveOnline();
+  let nr;
+  for(let i=0;;i++){
+   try{nr=await peerRoom(host,code);break}
+   catch(e){if(host&&e.code=="unavailable-id"&&i<4){code=String(1000+Math.floor(Math.random()*9000));continue}throw e}
+  }
+  const name=clean(host?$("n1").value:$("jn").value)||(host?"Kapten":"Medresenär");
+  if(host){PREF.n1=name}else{PREF.jn=name}savePref();
+  ON={nr,host,code,me:host?0:1,name,cfg:host?makeCfg():null,cfgId:null,starting:false};
+  document.body.classList.add("online");
+  await nr.presence({code,name,cfg:ON.cfg,g:null,ready:null});
+  ON.off=nr.onPeers(sync);
+  ON.offc=nr.onConnection(c=>{if(!ON)return;if(!c)toast("Anslutningen bröts – försöker igen …");else if(ON.cfgId)toast("Ansluten igen")});
+  st.textContent="";
+  phase="lobby";
+  showLobby();
+  sync();
+ }catch(e){
+  const c=e&&e.code;
+  st.textContent=c=="peer-unavailable"?`Hittade ingen resa med koden ${code}. Kontrollera koden och att din vän har skapat resan.`:
+   c=="full"?"Den resan har redan två resenärer.":
+   c=="ingen-server"?"Kunde inte nå onlineservern. Kontrollera internetanslutningen och försök igen.":
+   c=="mqtt-saknas"?"Onlinefunktionen kunde inte laddas. Ladda om sidan och försök igen.":
+   "Det gick inte att ansluta"+(c?` (${c})`:"")+". Försök igen.";
+  ON=null;document.body.classList.remove("online");
+ }
+}
+function flap(el,txt){if(el.dataset.t===txt)return;el.dataset.t=txt;el.innerHTML=[...txt].map((ch,i)=>`<span class="f" style="animation-delay:${i*90}ms">${esc(ch)}</span>`).join("")}
+function routeText(map,lv,n){return `${MAPNAME[map]} · ${TRIP[n]||n} · ${LVN[lv]||""}`}
+function showLobby(){
+ const o=oppPeer(),op=o&&o.presence;
+ flap($("lcode"),ON.code);
+ const cfg=ON.host?ON.cfg:validCfg(op&&op.cfg);
+ $("lroute").textContent=cfg?routeText(cfg.map,cfg.lv||2,cfg.ids.length):"–";
+ const hostName=ON.host?ON.name:(op?clean(op.name):"–"),guestName=ON.host?(op?clean(op.name):"–"):ON.name;
+ $("lhost").textContent=hostName;$("lguest").textContent=guestName;
+ const ready=!!op;
+ $("lguests").textContent=ready?"Ombord":"Väntar";$("lguests").className="bs "+(ready?"on":"wait");
+ $("lhosts").textContent=ON.host||op?"Ombord":"Ansluter";$("lhosts").className="bs "+(ON.host||op?"on":"wait");
+ $("lmsg").textContent=ready?"Klart för avgång":ON.host?LMSG[Math.floor(Date.now()/4000)%LMSG.length]:"Söker kaptenen";
+ const link=location.origin+location.pathname+"?kod="+ON.code;
+ $("llink").value=link;
+ $("linvite").hidden=!ON.host;
+ $("lshare").hidden=!navigator.share;
+ screen("lobby");
+}
+$("lcopy").onclick=async()=>{const v=$("llink").value;try{await navigator.clipboard.writeText(v);toast("Länken är kopierad")}catch(e){$("llink").select();document.execCommand&&document.execCommand("copy");toast("Länken är markerad – kopiera den")}};
+$("lshare").onclick=async()=>{try{await navigator.share({title:"Närmast vinner",text:`Häng med på en resa! Koden är ${ON.code}.`,url:$("llink").value})}catch(e){}};
+$("lcancel").onclick=()=>{const h=ON&&ON.host;leaveOnline();phase=h?"setup":"join";screen(h?"setup":"join")};
+async function leaveOnline(){
+ if(!ON)return;const o=ON;ON=null;document.body.classList.remove("online");
+ try{o.off&&o.off();o.offc&&o.offc();o.nr.leave()}catch(e){}
+ for(const i of [0,1])$("ost"+i).textContent="";
+}
+function startOnline(cfg){
+ ON.cfgId=cfg.id;
+ const o=oppPeer(),opp=o?clean(o.presence.name)||"Medresenär":"Medresenär";
+ S.names=ON.host?[ON.name,opp]:[opp,ON.name];
+ S.map=cfg.map;S.level=cfg.lv||S.level;
+ if(cfg.map!=MODE)setMap(cfg.map);
+ const L=LIST(cfg.map);if(cfg.map=="world")prepWorld().catch(()=>{});
+ G=newGame(cfg.ids.map(i=>L[i]),cfg.map,cfg.lv||2);
+ ON.nr.presence({g:null,ready:null}).catch(()=>{});
+ screen(null);
+ toast(ON.host?`${opp} har gått ombord`:`Välkommen ombord, ${ON.name}`);
+ newRound();
+}
+function renderOpp(){
+ if(!ON||!G)return;
+ const opi=1-ON.me,o=oppPeer(),el=$("ost"+opi);$("ost"+ON.me).textContent=phase=="wait"?"Har låst":"";$("ost"+ON.me).className="ost"+(phase=="wait"?" ok":"");
+ if(!o){el.textContent="Frånkopplad";el.className="ost";return}
+ const gg=o.presence.g;
+ const locked=gg&&gg.id===ON.cfgId&&gg.r===G.round;
+ el.textContent=phase=="reveal"||phase=="waitnext"?"":locked?"Har låst":"Funderar …";
+ el.className="ost"+(locked?" ok":"");
+}
+function sync(){
+ if(!ON)return;
+ const o=oppPeer();
+ if(phase=="lobby")showLobby();
+ if(!o){
+  if(ON.cfgId&&phase!="end"){renderOpp();if(phase=="wait")$("hint").textContent="Din vän har tappat anslutningen. Väntar på att hen kommer tillbaka …"}
+  return;
+ }
+ const op=o.presence;
+ const cfg=ON.host?ON.cfg:validCfg(op.cfg);
+ if(!cfg)return;
+ if(cfg.id!==ON.cfgId){
+  if(ON.host&&ON.cfgId&&phase!="end")return;
+  if(phase=="lobby"){
+   if(ON.starting)return;ON.starting=true;sfx.score();
+   const go=async()=>{if(!ON||phase!="lobby")return;if(cfg.map=="world"){try{await prepWorld()}catch(e){}}if(ON&&phase=="lobby"){ON.starting=false;startOnline(cfg)}};
+   setTimeout(go,RM.matches?0:1400);return;
+  }
+  startOnline(cfg);return;
+ }
+ const opi=1-ON.me;
+ if(op.name&&clean(op.name)!==S.names[opi]){S.names[opi]=clean(op.name);renderHeader()}
+ renderOpp();
+ const gg=op.g;
+ if(phase=="wait"&&gg&&gg.id===ON.cfgId&&gg.r===G.round&&isFinite(gg.la)&&isFinite(gg.lo)&&Math.abs(gg.la)<=90&&Math.abs(gg.lo)<=180){
+  G.guess[opi]={i:opi,ll:[gg.la,gg.lo]};
+  reveal();return;
+ }
+ if(phase=="wait")$("hint").textContent=`${S.names[opi]} funderar fortfarande. Resultatet visas när båda har låst.`;
+ const rd=op.ready;
+ if(phase=="waitnext"&&rd&&rd.id===ON.cfgId&&rd.r>=G.round)next();
+}
+function onlineGo(){
+ const opi=1-ON.me;
+ if(phase=="guess"&&pin){
+  G.guess[ON.me]=pin;phase="wait";sfx.lock();buzz(18);
+  ON.nr.presence({g:{id:ON.cfgId,r:G.round,la:+pin.ll[0].toFixed(5),lo:+pin.ll[1].toFixed(5)}}).catch(()=>{});
+  $("go").disabled=true;goLabel("lock",`Väntar på ${S.names[opi]} …`);
+  $("turntxt").textContent="Din gissning är låst";
+  $("hint").textContent=`Väntar på att ${S.names[opi]} låser sin gissning.`;
+  hintMap("");renderOpp();
+  sync();
+ }else if(phase=="reveal"&&revealDone){
+  phase="waitnext";sfx.ui();
+  ON.nr.presence({ready:{id:ON.cfgId,r:G.round}}).catch(()=>{});
+  $("go").disabled=true;goLabel(null,`Väntar på ${S.names[opi]} …`);
+  sync();
+ }
+}
+
+// ---------- Skärmar och inställningar ----------
+function screen(id){
+ for(const s of document.querySelectorAll(".screen"))s.classList.toggle("on",s.id===id);
+ document.body.classList.toggle("on-home",id=="home");
+ if(id==null)requestAnimationFrame(()=>{measure();setVars();drawOverlay()});
+}
+function toast(t){const el=$("toast");el.textContent=t;el.classList.add("on");clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("on"),2600)}
+for(const b of document.querySelectorAll("[data-go]"))b.onclick=()=>{sfx.ui();phase=b.dataset.go;screen(b.dataset.go)};
+$("bStart").onclick=()=>{sfx.ui();phase="setup";screen("setup")};
+$("bJoin").onclick=()=>{sfx.ui();phase="join";screen("join");setTimeout(()=>$("code").focus(),60)};
+function radio(id,key,after){
+ const el=$(id);
+ const set=v=>{for(const x of el.children)if(x.dataset.v!==undefined)x.setAttribute("aria-checked",String(x.dataset.v==String(v)))};
+ set(S[key]);
+ el.addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b)return;S[key]=isNaN(+b.dataset.v)?b.dataset.v:+b.dataset.v;set(S[key]);PREF[key]=S[key];savePref();sfx.ui();after&&after()});
+ el.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight"].includes(e.key))return;const bs=[...el.querySelectorAll("button[data-v]")];let i=bs.findIndex(b=>b.getAttribute("aria-checked")=="true");i=(i+(e.key=="ArrowRight"?1:-1)+bs.length)%bs.length;bs[i].click();bs[i].focus();e.preventDefault()});
+}
+function modeUI(){
+ const on=S.play=="online";
+ $("n2w").hidden=on;$("names").classList.toggle("one",on);
+ $("n1").previousElementSibling.textContent=on?"Ditt namn":"Spelare 1";
+ $("setupst").textContent="";
+}
+function mapUI(){$("worldhint").hidden=S.map!="world";if(S.map=="eu")loadEU();if(S.map=="world"){prepWorld().catch(()=>{})}}
+radio("segP","play",modeUI);radio("segM","map",mapUI);radio("segR","rounds");radio("segL","level");
+$("n1").value=S.names[0];$("n2").value=S.names[1];$("jn").value=PREF.jn||"";
+modeUI();mapUI();
+$("setupform").onsubmit=async e=>{
+ e.preventDefault();
+ const st=$("setupst"),b=$("startbtn");
+ if(S.map=="world"){
+  b.disabled=true;b.textContent="Hämtar foton …";st.textContent="";
+  try{await prepWorld()}catch(err){b.disabled=false;b.textContent="Nu åker vi!";st.textContent="Fotona kunde inte hämtas från Wikipedia. Kontrollera internetanslutningen och försök igen.";return}
+  b.disabled=false;b.textContent="Nu åker vi!";
+ }
+ sfx.ui();
+ if(S.play=="online"){goOnline(true,String(1000+Math.floor(Math.random()*9000)));return}
+ S.names=[clean($("n1").value)||"Spelare 1",clean($("n2").value)||"Spelare 2"];
+ if(S.names[0]==S.names[1])S.names[1]+=" 2";
+ PREF.n1=S.names[0];PREF.n2=S.names[1];savePref();
+ start();
+};
+$("code").addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,4)});
+$("joinform").onsubmit=e=>{
+ e.preventDefault();
+ const c=$("code").value.replace(/\D/g,"");
+ if(c.length!=4){$("joinst").textContent="Koden har fyra siffror.";$("code").focus();return}
+ if(!clean($("jn").value)){$("joinst").textContent="Skriv ditt namn så att din vän ser vem som går ombord.";$("jn").focus();return}
+ sfx.ui();goOnline(false,c);
+};
+$("snd").onclick=()=>setSound(!SND.on);
+$("mSound").onclick=()=>setSound(!SND.on);
+$("menu").onclick=()=>{sfx.ui();screen("menuscr")};
+$("mResume").onclick=()=>{sfx.ui();screen(phase=="handoff"?"handoff":phase=="end"?"end":phase=="lobby"?"lobby":null)};
+$("mQuit").onclick=()=>{sfx.ui();FX++;leaveOnline();G=null;phase="home";OV={pins:[],tgt:null,prog:0,showTgt:false};drawOverlay();closeSheet();document.body.classList.remove("revealed");screen("home")};
+document.addEventListener("keydown",e=>{
+ if(e.key=="Escape"){$("lightbox").classList.remove("on");return}
+ if(e.key=="Enter"&&!$("go").disabled&&(phase=="guess"||phase=="reveal")&&!document.querySelector(".screen.on")&&document.activeElement.tagName!="INPUT"&&document.activeElement.tagName!="BUTTON"){e.preventDefault();$("go").click()}
+});
+setSound(SND.on);
+
+// Startsidans koordinater växlar mellan spelets destinationer
+(function coords(){
+ const all=[...CITIES,...EUC,...WORLD];let i=0;
+ const tickc=()=>{if(!document.body.classList.contains("on-home"))return;const c=all[Math.floor(Math.random()*all.length)];const el=$("coords");el.style.opacity=0;setTimeout(()=>{el.textContent=`${dms(c[1],"N","S")} · ${dms(c[2],"E","W")}`;el.style.opacity=1},500)};
+ setInterval(tickc,3800);
+})();
+
+// Startläge: inbjudningslänk med ?kod=1234 öppnar Anslut direkt
+setMap(S.map=="world"?"se":S.map=="eu"?"eu":"se");
+const kod=new URLSearchParams(location.search).get("kod");
+if(kod&&/^\d{4}$/.test(kod)){$("code").value=kod;phase="join";screen("join");setTimeout(()=>$("jn").focus(),80)}
+else screen("home");
+G=null;
+
+// Sverigekartan laddas direkt i bakgrunden
+(async()=>{
+ try{
+  const r=await fetch(DATA+"sverige.json");if(!r.ok)throw 0;
+  const j=await r.json();
+  SWE=j.swe;NB=j.nb;LAKES=j.lakes;BORD=j.bord;
+  if(MODE=="se"){const tr=d3.zoomTransform(svg.node());setMap("se");svg.call(zoom.transform,tr)}
+  setTurn();
+ }catch(e){hintMap("Sverigekartan kunde inte laddas. Kontrollera nätet och ladda om sidan.")}
+})();
+})();
