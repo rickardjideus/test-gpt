@@ -59,6 +59,9 @@ svg{width:100%;height:100%;display:block;cursor:crosshair}
 .nb{fill:var(--nb);stroke:var(--coast);stroke-width:.6;vector-effect:non-scaling-stroke}
 .swe{fill:var(--land);stroke:var(--coast);stroke-width:1;vector-effect:non-scaling-stroke}
 .lake{fill:var(--lake);stroke:none}
+.ocean{fill:#0e4b5e;stroke:#9fe3f0;stroke-opacity:.35;stroke-width:1.5;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 18px #4fc3d955)}
+.globe-mode #map{cursor:grab}
+.globe-mode #map:active{cursor:grabbing}
 .grat{fill:none;stroke:#fff;stroke-opacity:.08;stroke-width:1;vector-effect:non-scaling-stroke}
 .ln{stroke-width:2.5;stroke-dasharray:6 5;vector-effect:non-scaling-stroke;fill:none}
 .lbl.km{font-size:39px;stroke-width:6px}
@@ -318,6 +321,44 @@ const WORLD=[
 const LIST=m=>m=="se"?CITIES:m=="eu"?EUC:WORLD;
 let WGEO=null,wgLoading=false;
 let W=600,H=1000,proj,path,MODE="se";
+// ---------- Jordglob (används för Världen i bild) ----------
+const GS0=440,GROT0=[-10,-25];
+let GL={last:null,lo:false,raf:0,idle:0},LASTPINS=[[],null];
+const gvis=ll=>{const r=proj.rotate();return d3.geoDistance(ll,[-r[0],-r[1]])<Math.PI/2-1e-6};
+function globeDraw(){
+ if(MODE!="world")return;
+ base.select(".ocean").attr("d",path({type:"Sphere"}));
+ base.select(".grat").attr("d",path(d3.geoGraticule10()));
+ if(WGEO)base.select(".land").selectAll("path").data((GL.lo?WGEO.lo:WGEO.hi).features).join("path").attr("class","swe").attr("d",path);
+ drawPins(...LASTPINS);
+}
+function globeFrame(){
+ GL.lo=true;
+ if(!GL.raf)GL.raf=requestAnimationFrame(()=>{GL.raf=0;globeDraw()});
+ clearTimeout(GL.idle);GL.idle=setTimeout(()=>{GL.lo=false;globeDraw()},200);
+}
+function rotBy(dx,dy){const r=proj.rotate(),c=180/Math.PI/proj.scale();proj.rotate([r[0]+dx*c,Math.max(-89,Math.min(89,r[1]-dy*c)),0])}
+function globeZoom(e){
+ const t=e.transform,l=GL.last||t;GL.last=t;K=1;
+ if(Math.abs(t.k-l.k)>1e-9){
+  // punkten som står still vid zoomning (under muspekaren eller mellan fingrarna)
+  let px=t.x+t.k*(l.x-t.x)/(t.k-l.k),py=t.y+t.k*(l.y-t.y)/(t.k-l.k);
+  if(!isFinite(px)||!isFinite(py)){px=W/2;py=H/2}
+  const ll=proj.invert([px,py]);
+  proj.scale(GS0*t.k);
+  if(ll&&isFinite(ll[0])&&gvis(ll)){const q=proj(ll);rotBy(px-q[0],py-q[1])}
+ }else rotBy(t.x-l.x,t.y-l.y);
+ globeFrame();
+}
+function globeTo(rot,sc,dur){
+ svg.interrupt();
+ const r0=proj.rotate(),s0=proj.scale();
+ let l1=rot[0];while(l1-r0[0]>180)l1-=360;while(l1-r0[0]<-180)l1+=360;
+ svg.property("__zoom",d3.zoomIdentity.scale(sc/GS0));GL.last=svg.property("__zoom");
+ if(!dur){proj.rotate([l1,rot[1],0]).scale(sc);GL.lo=false;globeDraw();return}
+ svg.transition().duration(dur).ease(d3.easeCubicInOut).tween("globe",()=>u=>{
+  proj.rotate([r0[0]+(l1-r0[0])*u,r0[1]+(rot[1]-r0[1])*u,0]).scale(s0*Math.pow(sc/s0,u));GL.lo=u<1;globeDraw()});
+}
 // ritar polygoner med mjuka kurvor genom mittpunkterna i stället för raka streck
 function smooth(geo){
  const rings=[];let cur;
@@ -335,12 +376,13 @@ const lay=g.append("g");
 function setMap(mode){
  MODE=mode;base.selectAll("*").remove();
  if(mode=="se"){W=600;H=1000;proj=d3.geoTransverseMercator().rotate([-16,-62]).fitExtent([[30,30],[W-30,H-30]],{type:"MultiPoint",coordinates:[[10.95,55.33],[24.17,69.06],[11.1,69.06],[24.17,55.33]]})}
- else if(mode=="world"){W=1000;H=500;proj=d3.geoNaturalEarth1().rotate([-10,0]).fitWidth(W-16,{type:"Sphere"});{const t=proj.translate(),y0=proj([0,84])[1],y1=proj([0,-57])[1];proj.translate([t[0]+8,t[1]-y0+(H-(y1-y0))/2])}}
+ else if(mode=="world"){W=1000;H=1000;proj=d3.geoOrthographic().clipAngle(90).translate([W/2,H/2]).scale(GS0).rotate(GROT0);GL.last=d3.zoomIdentity;g.attr("transform",null);K=1}
  else{W=1000;H=900;proj=d3.geoAzimuthalEqualArea().rotate([-12,-52]).fitExtent([[10,10],[W-10,H-10]],{type:"MultiPoint",coordinates:[[-24,35],[40,35],[-10,71],[38,68],[34,34]]})}
  path=d3.geoPath(proj);
  svg.attr("viewBox",`0 0 ${W} ${H}`);
  base.append("rect").attr("x",-4000).attr("y",-4000).attr("width",9000).attr("height",9000).attr("fill","transparent");
- base.append("path").attr("class","grat").attr("d",path(d3.geoGraticule().step(mode=="se"?[5,2]:mode=="world"?[30,30]:[10,10])()));
+ document.body.classList.toggle("globe-mode",mode=="world");
+ if(mode!="world")base.append("path").attr("class","grat").attr("d",path(d3.geoGraticule().step(mode=="se"?[5,2]:[10,10])()));
  if(mode=="se"){
   if(SWE){
   base.selectAll(".nb").data(NB.features).join("path").attr("class","nb").attr("d",smooth);
@@ -349,18 +391,19 @@ function setMap(mode){
   base.append("path").attr("class","bord").attr("d",path(BORD));
   }
  }else if(mode=="world"){
-  if(WGEO)base.selectAll(".wd").data(WGEO.features).join("path").attr("class","swe").attr("d",path);
-  else loadWorld();
+  base.append("path").attr("class","ocean");base.append("path").attr("class","grat");base.append("g").attr("class","land");
+  GL.lo=false;globeDraw();
+  if(!WGEO)loadWorld();
  }else{
   if(EU)base.selectAll(".eu").data(EU.features).join("path").attr("class","swe").attr("d",smooth);
   else loadEU();
  }
- zoom.translateExtent([[-W*.4,-H*.25],[W*1.4,H*1.25]]);
+ zoom.translateExtent(mode=="world"?[[-Infinity,-Infinity],[Infinity,Infinity]]:[[-W*.4,-H*.25],[W*1.4,H*1.25]]);
  svg.call(zoom.transform,d3.zoomIdentity);
 }
 let K=1;
 const zoom=d3.zoom().scaleExtent([1,40]).translateExtent([[-300,-200],[W+300,H+200]]).clickDistance(5)
- .on("zoom",e=>{g.attr("transform",e.transform);K=e.transform.k;lay.selectAll(".sc").attr("transform",d=>`translate(${d.x},${d.y}) scale(${1/K})`)});
+ .on("zoom",e=>{if(MODE=="world"){globeZoom(e);return}g.attr("transform",e.transform);K=e.transform.k;lay.selectAll(".sc").attr("transform",d=>`translate(${d.x},${d.y}) scale(${1/K})`)});
 svg.call(zoom).on("dblclick.zoom",null);
 async function loadEU(){
  if(euLoading)return;euLoading=true;
@@ -376,7 +419,7 @@ async function loadWorld(){
  const st=$("hintmap"),old=st.textContent;st.style.display="";st.textContent="Laddar världskartan …";
  try{
   const r=await fetch("data/varlden.json");if(!r.ok)throw 0;WGEO=await r.json();
-  if(MODE=="world"){const tr=d3.zoomTransform(svg.node());setMap("world");svg.call(zoom.transform,tr)}
+  if(MODE=="world")globeDraw();
   st.textContent=old;if(pin||phase!="guess")st.style.display="none";
  }catch(e){st.textContent="Världskartan kunde inte laddas. Ladda om sidan.";wgLoading=false}
 }
@@ -439,7 +482,7 @@ function preloadNext(){
  if(MODE!="world"||!G)return;const n=G.list[G.round+1];const im=n&&WIMG[n[4]];if(im){const i=new Image();i.src=im.src}
 }
 setMap("se");
-const resetZoom=(t=500)=>svg.transition().duration(t).call(zoom.transform,d3.zoomIdentity);
+const resetZoom=(t=500)=>MODE=="world"?globeTo(t?proj.rotate():GROT0,GS0,t):svg.transition().duration(t).call(zoom.transform,d3.zoomIdentity);
 d3.select("#zin").on("click",()=>svg.transition().duration(250).call(zoom.scaleBy,1.8));
 d3.select("#zout").on("click",()=>svg.transition().duration(250).call(zoom.scaleBy,1/1.8));
 d3.select("#zreset").on("click",()=>resetZoom());
@@ -458,11 +501,14 @@ let pin=null;
 
 const PIN="M0,0 C-2.5,-6 -10,-11 -10,-20 A10,10 0 1 1 10,-20 C10,-11 2.5,-6 0,0Z";
 function drawPins(list,star){
+ LASTPINS=[list,star];
  lay.selectAll("*").remove();
- if(star){
+ if(MODE=="world"){for(const d of [...list,...(star?[star]:[])]){const ll=[d.ll[1],d.ll[0]],q=proj(ll);d.x=q[0];d.y=q[1];d.hid=!gvis(ll)}
+  if(star)for(const p of list)lay.append("path").attr("class","ln").attr("stroke",COL[p.i]).attr("d",path({type:"LineString",coordinates:[[p.ll[1],p.ll[0]],[star.ll[1],star.ll[0]]]}));
+ }else if(star){
   for(const p of list) lay.append("line").attr("class","ln").attr("stroke",COL[p.i]).attr("x1",p.x).attr("y1",p.y).attr("x2",star.x).attr("y2",star.y);
  }
- const sc=lay.selectAll(".sc").data([...list,...(star?[star]:[])]).join("g").attr("class","sc").attr("transform",d=>`translate(${d.x},${d.y}) scale(${1/K})`);
+ const sc=lay.selectAll(".sc").data([...list,...(star?[star]:[])]).join("g").attr("class","sc").attr("transform",d=>`translate(${d.x},${d.y}) scale(${1/K})`).style("display",d=>d.hid?"none":null);
  sc.each(function(d){
   const s=d3.select(this);
   if(d.star){
@@ -532,6 +578,7 @@ svg.on("click",e=>{
  if(phase!="guess")return;
  const [x,y]=d3.pointer(e,g.node());
  const ll=proj.invert([x,y]);
+ if(!ll||!isFinite(ll[0])||!isFinite(ll[1])||(MODE=="world"&&!gvis(ll)))return;
  pin={x,y,i:ON?ON.me:cur(),ll:[ll[1],ll[0]]};
  drawPins([pin]);setTurn();
 });
@@ -584,12 +631,18 @@ function reveal(){
  G.tot[0]+=d[0];G.tot[1]+=d[1];
  G.hist.push({city:c[0],d,w});
  const pins=G.guess.map((p,i)=>({...p,label:fmt(d[i])+" km"}));
- drawPins(pins,{x:sx,y:sy,star:1,name:c[0]});
+ drawPins(pins,{x:sx,y:sy,star:1,name:c[0],ll:t});
  // zooma så att alla tre punkter syns
  const xs=[sx,...pins.map(p=>p.x)],ys=[sy,...pins.map(p=>p.y)];
  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
  const k=Math.max(1,Math.min(12,0.6*Math.min(W/Math.max(x1-x0,1),H/Math.max(y1-y0,1))));
- svg.transition().duration(800).call(zoom.transform,d3.zoomIdentity.translate(W/2,H/2).scale(k).translate(-(x0+x1)/2,-(y0+y1)/2));
+ if(MODE=="world"){
+  const pts=[[c[2],c[1]],...pins.map(p=>[p.ll[1],p.ll[0]])];
+  let cen=d3.geoCentroid({type:"MultiPoint",coordinates:pts});if(!isFinite(cen[0])||!isFinite(cen[1]))cen=pts[0];
+  const md=Math.max(...pts.map(p=>d3.geoDistance(p,cen)));
+  const sc=md>=Math.PI/2?GS0:Math.max(GS0,Math.min(GS0*14,0.4*W/Math.max(Math.sin(md),0.01)));
+  globeTo([-cen[0],-cen[1]],sc,1100);
+ }else svg.transition().duration(800).call(zoom.transform,d3.zoomIdentity.translate(W/2,H/2).scale(k).translate(-(x0+x1)/2,-(y0+y1)/2));
  const max=Math.max(...d,1);
  $("result").innerHTML=`<h2>${w<0?"Oavgjort!":esc(S.names[w])+" vinner rundan"}</h2>`+
   [0,1].map(i=>`<div class="bar"><span>${esc(S.names[i])}</span><span><b style="width:${Math.max(3,d[i]/max*100)}%;background:${COL[i]}"></b></span><em>${fmt(d[i])} km</em></div>`).join("");
