@@ -120,6 +120,24 @@ main{background:radial-gradient(ellipse at 50% 30%,#10495a,var(--sea) 70%)}
 .fact b{display:block;font-size:13px;color:var(--mute);font-weight:600;margin-bottom:2px}
 #result.on{animation:rise .4s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
+#photo{margin:10px 0 0;position:relative}
+#photo img{display:block;width:100%;height:auto;max-height:240px;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:#0003;cursor:zoom-in;min-height:120px}
+#photo figcaption{font-size:11px;color:var(--mute);margin-top:4px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#photo figcaption a{color:inherit}
+#photo .zh{position:absolute;right:6px;top:6px;background:#071e25cc;color:#fff;border-radius:8px;padding:2px 7px;font-size:12px;pointer-events:none}
+#photo .ph{min-height:120px;display:grid;place-items:center;border:1px dashed var(--line);border-radius:10px;color:var(--mute);font-size:14px;text-align:center;padding:10px}
+#lightbox{position:fixed;inset:0;z-index:30;background:#000e;display:none;place-items:center;padding:14px;cursor:zoom-out}
+#lightbox.on{display:grid}
+#lightbox img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px}
+#lightbox span{position:absolute;top:12px;right:16px;color:#fff;font-size:15px;background:#0008;padding:6px 12px;border-radius:16px}
+@media(max-width:820px){
+ #photo{margin-top:4px}
+ #photo img{max-height:min(19dvh,170px);min-height:80px}
+ #photo.rv img{max-height:min(11dvh,96px);min-height:0}
+ #photo.rv .zh{display:none}
+ #photo .ph{min-height:90px}
+ #photo figcaption{font-size:10px;margin-top:2px}
+}
 @media(max-width:820px){
  body{overflow:hidden}
  #app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh}
@@ -158,7 +176,7 @@ main{background:radial-gradient(ellipse at 50% 30%,#10495a,var(--sea) 70%)}
 <aside>
  <div class="top">
   <div class="brand"><span class="lamp"></span>Var ligger staden?</div><div class="rails"></div>
-  <div id="q"><div class="round" id="roundtxt">Sträcka 1 av 10 · Nästa station</div><h1 id="city" class="board" aria-live="polite"></h1></div>
+  <div id="q"><div class="round" id="roundtxt">Sträcka 1 av 10 · Nästa station</div><h1 id="city" class="board" aria-live="polite"></h1><figure id="photo" hidden></figure></div>
   <div id="turn"><span class="dot"></span><div><span id="turntxt">–</span><small id="turnsub">Klicka på kartan för att sätta ut din nål</small></div></div>
   <div id="act"><button id="go" disabled>Lås min gissning</button></div>
  </div>
@@ -172,12 +190,13 @@ main{background:radial-gradient(ellipse at 50% 30%,#10495a,var(--sea) 70%)}
 </aside>
 <main id="main">
  <svg id="map" role="img" aria-label="Karta över Sverige"></svg>
- <div class="zoom"><button id="zin" aria-label="Zooma in">+</button><button id="zout" aria-label="Zooma ut">−</button><button id="zreset" aria-label="Visa hela Sverige" style="font-size:15px">⤢</button></div>
+ <div class="zoom"><button id="zin" aria-label="Zooma in">+</button><button id="zout" aria-label="Zooma ut">−</button><button id="zreset" aria-label="Visa hela kartan" style="font-size:15px">⤢</button></div>
  <canvas id="fx"></canvas><div id="banner"></div><div id="factmap" aria-live="polite"></div>
+ <div id="lightbox" role="dialog" aria-label="Bilden i full storlek"><img alt=""><span>Stäng ✕</span></div>
  <div id="hintmap">Klicka där du tror att staden ligger</div>
  <div class="overlay on" id="setup"><form class="card" id="setupform">
   <h2>Var ligger staden?</h2>
-  <p>Kvällens resa går genom Sverige eller Europa. Två spelare sätter en nål där de tror att platsen ligger, på samma skärm eller online. Närmast i kilometer vinner rundan.</p>
+  <p>Kvällens resa går genom Sverige, Europa eller hela världen. Två spelare sätter en nål där de tror att platsen ligger, på samma skärm eller online. Närmast i kilometer vinner rundan.</p>
   <label>Spelläge</label><div class="seg" id="segP"><button type="button" data-v="local" aria-pressed="true">Samma skärm</button><button type="button" data-v="online">Online, var sin skärm</button></div>
   <div class="row" id="namerow"><div><label for="n1" id="n1l">Spelare 1</label><input id="n1" value="Spelare 1" maxlength="16"></div><div id="n2w"><label for="n2">Spelare 2</label><input id="n2" value="Spelare 2" maxlength="16"></div></div>
   <div id="onl" hidden>
@@ -185,7 +204,8 @@ main{background:radial-gradient(ellipse at 50% 30%,#10495a,var(--sea) 70%)}
    <div class="joinrow"><input id="code" inputmode="numeric" maxlength="4" placeholder="1234" autocomplete="off"><button type="button" id="joinbtn" class="ghost">Gå med</button></div>
    <p class="hint">Annars väljer du karta, rundor och svårighet nedan och skapar ett spel. Du får en kod att ge till din kompis.</p>
   </div>
-  <label>Karta</label><div class="seg" id="segM"><button type="button" data-v="se" aria-pressed="true">Svenska orter</button><button type="button" data-v="eu">Europas huvudstäder</button></div>
+  <label>Karta</label><div class="seg" id="segM"><button type="button" data-v="se" aria-pressed="true">Sverige</button><button type="button" data-v="eu">Europa</button><button type="button" data-v="world">Världen i bild</button></div>
+  <p class="hint" id="worldhint" hidden>Du ser ett foto av en känd plats någonstans i världen och sätter nålen där du tror att den ligger. Bilderna hämtas från Wikipedia.</p>
   <label>Antal rundor</label><div class="seg" id="segR"><button type="button" data-v="5">5</button><button type="button" data-v="10" aria-pressed="true">10</button><button type="button" data-v="15">15</button></div>
   <label>Svårighet</label><div class="seg" id="segL"><button type="button" data-v="1" aria-pressed="true">Lätt</button><button type="button" data-v="2">Lagom</button><button type="button" data-v="3">Svår</button></div>
   <button type="submit" id="startbtn">Starta spelet</button>
@@ -213,6 +233,90 @@ const FACTS={"Stockholm":"Byggd på 14 öar där Mälaren möter Saltsjön. Gaml
 const EUC=[["London",51.507,-0.128,1],["Paris",48.857,2.352,1],["Berlin",52.520,13.405,1],["Madrid",40.417,-3.704,1],["Rom",41.903,12.496,1],["Oslo",59.913,10.752,1],["Köpenhamn",55.676,12.568,1],["Helsingfors",60.170,24.938,1],["Reykjavik",64.147,-21.942,1],["Amsterdam",52.370,4.895,1],["Bryssel",50.850,4.352,1],["Wien",48.208,16.373,1],["Prag",50.075,14.438,1],["Warszawa",52.230,21.012,1],["Budapest",47.498,19.040,1],["Aten",37.984,23.728,1],["Lissabon",38.722,-9.139,1],["Dublin",53.350,-6.260,1],["Moskva",55.756,37.617,1],["Kyiv",50.450,30.523,1],["Bern",46.948,7.447,1],["Tallinn",59.437,24.754,1],
 ["Riga",56.949,24.106,2],["Vilnius",54.687,25.280,2],["Luxemburg",49.611,6.130,2],["Andorra la Vella",42.507,1.522,2],["Monaco",43.738,7.425,2],["Vaduz",47.141,9.521,2],["Bratislava",48.149,17.107,2],["Ljubljana",46.056,14.506,2],["Zagreb",45.815,15.982,2],["Sarajevo",43.856,18.413,2],["Belgrad",44.787,20.457,2],["Podgorica",42.441,19.263,2],["Tirana",41.328,19.818,2],["Skopje",41.998,21.425,2],["Pristina",42.663,21.165,2],["Sofia",42.698,23.322,2],["Bukarest",44.427,26.103,2],["Chișinău",47.011,28.864,2],["Minsk",53.904,27.562,2],["San Marino",43.936,12.447,2],["Valletta",35.899,14.514,2],["Nicosia",35.186,33.382,2]];
 const FACTS_EU={"London":"Nollmeridianen, längdgrad noll, går genom Greenwich i östra London.","Paris":"Eiffeltornet byggdes till världsutställningen 1889 och var tänkt att rivas efter 20 år.","Berlin":"Muren delade staden från 1961 till 1989.","Madrid":"Ligger nästan 650 meter över havet, mitt på den spanska högplatån.","Rom":"Omsluter Vatikanstaten, världens minsta självständiga land.","Oslo":"Nobels fredspris delas ut i Oslo rådhus varje år den 10 december.","Köpenhamn":"Nöjesparken Tivoli öppnade 1843 och Den lilla sjöjungfrun sattes upp 1913.","Helsingfors":"Grundades av Gustav Vasa 1550. Svenska är ett av stadens officiella språk.","Reykjavik":"Världens nordligaste huvudstad i ett självständigt land. Husen värms med jordvärme.","Amsterdam":"Kanalringen från 1600-talet är världsarv. Regeringen sitter dock i Haag.","Bryssel":"Säte för EU-kommissionen och Nato.","Wien":"Mozart, Beethoven och Haydn verkade här, och FN har ett av sina huvudkontor i staden.","Prag":"Karlsbron är från 1300-talet och det astronomiska uret från 1410.","Warszawa":"Gamla stan förstördes nästan helt under andra världskriget och byggdes upp igen. Den är i dag världsarv.","Budapest":"Buda och Pest, på var sin sida av Donau, slogs ihop till en stad 1873.","Aten":"Parthenontemplet på Akropolis byggdes på 400-talet före Kristus.","Lissabon":"En jordbävning och tsunami förstörde stora delar av staden 1755.","Dublin":"Guinness har bryggts vid St. James's Gate sedan 1759.","Moskva":"Kreml och Röda torget är världsarv.","Kyiv":"Sankta Sofiakatedralen från 1000-talet är världsarv.","Bern":"Albert Einstein arbetade på patentverket här när han formulerade den speciella relativitetsteorin 1905.","Tallinn":"Den medeltida gamla staden med ringmur är en av Europas bäst bevarade.","Riga":"Har en av världens största samlingar av jugendbyggnader.","Vilnius":"Gamla stan är en av Europas största i barockstil och är världsarv.","Luxemburg":"En av EU:s huvudorter, med EU-domstolen och Europeiska investeringsbanken.","Andorra la Vella":"Europas högst belägna huvudstad, drygt 1 000 meter över havet.","Monaco":"Världens näst minsta land. Formel 1 körs på stadens gator.","Vaduz":"Liechtenstein har inte haft någon armé sedan 1868.","Bratislava":"Den enda huvudstaden som gränsar till två andra länder, Österrike och Ungern.","Ljubljana":"Draken är stadens symbol och vaktar Drakbron.","Zagreb":"Ordet kravatt kommer från kroaternas halsdukar.","Sarajevo":"Skotten mot ärkehertig Franz Ferdinand här 1914 utlöste första världskriget.","Belgrad":"Ligger där floden Sava rinner ut i Donau.","Podgorica":"Hette Titograd mellan 1946 och 1992.","Tirana":"Har varit Albaniens huvudstad sedan 1920.","Skopje":"Moder Teresa föddes här 1910.","Pristina":"Kosovo förklarade sig självständigt från Serbien 2008.","Sofia":"Alexander Nevskij-katedralen är en av de största ortodoxa kyrkorna på Balkan.","Bukarest":"Parlamentspalatset är en av världens största byggnader.","Chișinău":"Vinkällaren Mileștii Mici strax utanför staden har kilometervis med gångar.","Minsk":"Byggdes nästan helt om efter andra världskriget.","San Marino":"En av världens äldsta republiker, enligt traditionen grundad år 301.","Valletta":"EU:s minsta huvudstad till ytan, byggd av johanniterorden på 1500-talet.","Nicosia":"Världens sista delade huvudstad, med en FN-zon genom stadskärnan."};
+// [namn, lat, lon, nivå, Wikipedia-artikel (engelska), fakta]
+const WORLD=[
+["Eiffeltornet",48.8584,2.2945,1,"Eiffel Tower","Byggdes till världsutställningen i Paris 1889 och skulle egentligen rivas efter 20 år."],
+["Colosseum",41.8902,12.4922,1,"Colosseum","Invigdes år 80 och rymde runt 50 000 åskådare som såg gladiatorspel i Rom."],
+["Frihetsgudinnan",40.6892,-74.0445,1,"Statue of Liberty","En gåva från Frankrike till USA 1886. Stommen konstruerades av Gustave Eiffel."],
+["Taj Mahal",27.1751,78.0421,1,"Taj Mahal","Mausoleum i Agra som stormogulen Shah Jahan lät bygga åt sin hustru Mumtaz Mahal."],
+["Kinesiska muren",40.4319,116.5704,1,"Great Wall of China","Murarna sträcker sig sammanlagt över 20 000 km genom norra Kina."],
+["Pyramiderna i Giza",29.9792,31.1342,1,"Giza pyramid complex","Cheopspyramiden var världens högsta byggnad i nästan 4 000 år."],
+["Operahuset i Sydney",-33.8568,151.2153,1,"Sydney Opera House","Ritades av dansken Jørn Utzon och invigdes 1973."],
+["Big Ben",51.5007,-0.1246,1,"Big Ben","Big Ben är egentligen namnet på den stora klockan i tornet, som heter Elizabeth Tower."],
+["Machu Picchu",-13.1631,-72.545,1,"Machu Picchu","Inkastad högt i Anderna i Peru, byggd på 1400-talet."],
+["Kristusstatyn i Rio",-22.9519,-43.2105,1,"Christ the Redeemer (statue)","30 meter hög staty på berget Corcovado över Rio de Janeiro, invigd 1931."],
+["Golden Gate-bron",37.8199,-122.4783,1,"Golden Gate Bridge","Hängbron över inloppet till San Francisco Bay öppnade 1937."],
+["Burj Khalifa",25.1972,55.2744,1,"Burj Khalifa","Världens högsta byggnad, 828 meter, i Dubai."],
+["Sagrada Família",41.4036,2.1744,1,"Sagrada Família","Gaudís basilika i Barcelona har byggts sedan 1882."],
+["Akropolis",37.9715,23.7257,1,"Acropolis of Athens","Klippan i Aten med Parthenontemplet från 400-talet före Kristus."],
+["Lutande tornet i Pisa",43.723,10.3966,1,"Leaning Tower of Pisa","Började luta redan under bygget på 1100-talet på grund av mjuk mark."],
+["Mount Fuji",35.3606,138.7274,1,"Mount Fuji","Japans högsta berg, 3 776 meter, en vulkan som senast hade utbrott 1707."],
+["Grand Canyon",36.1069,-112.1129,1,"Grand Canyon","Coloradofloden har grävt fram kanjonen, som är upp till 1,8 km djup."],
+["Times Square",40.758,-73.9855,1,"Times Square","Korsningen på Manhattan där nyåret räknas in med en fallande kula."],
+["Basiliuskatedralen",55.7525,37.6231,1,"Saint Basil's Cathedral","Den färgglada katedralen på Röda torget i Moskva byggdes 1555–1561."],
+["Niagarafallen",43.0896,-79.0849,1,"Niagara Falls","Fallen ligger på gränsen mellan Kanada och USA."],
+["Brandenburger Tor",52.5163,13.3777,1,"Brandenburg Gate","Porten i Berlin låg precis vid muren och blev en symbol för Tysklands återförening."],
+["Tower Bridge",51.5055,-0.0754,1,"Tower Bridge","Klaffbron över Themsen i London öppnade 1894."],
+["Peterskyrkan",41.9022,12.4539,1,"St. Peter's Basilica","Världens största kyrka ligger i Vatikanstaten, världens minsta land."],
+["Hollywoodskylten",34.1341,-118.3215,1,"Hollywood Sign","Sattes upp 1923 som reklam för ett bostadsområde och stod då HOLLYWOODLAND."],
+["Stockholms stadshus",59.3275,18.0543,1,"Stockholm City Hall","Här hålls Nobelbanketten i Blå hallen varje år den 10 december."],
+["Mount Everest",27.9881,86.925,2,"Mount Everest","Världens högsta berg, 8 849 meter, på gränsen mellan Nepal och Kina."],
+["Petra",30.3285,35.4444,2,"Petra","Staden i Jordanien är uthuggen i röd sandsten av nabatéerna."],
+["Angkor Wat",13.4125,103.867,2,"Angkor Wat","Världens största religiösa byggnadsverk, i Kambodja, från 1100-talet."],
+["Chichén Itzá",20.6843,-88.5678,2,"Chichen Itza","Mayastad på Yucatánhalvön i Mexiko med den stora pyramiden El Castillo."],
+["Uluru",-25.3444,131.0369,2,"Uluru","Den röda sandstensklippan är helig för Australiens ursprungsbefolkning anangu."],
+["Neuschwanstein",47.5576,10.7498,2,"Neuschwanstein Castle","Kung Ludvig II av Bayerns sagoslott inspirerade Disneys Törnrosaslott."],
+["Hagia Sofia",41.0086,28.9802,2,"Hagia Sophia","Byggdes som kyrka år 537 i Konstantinopel, nuvarande Istanbul."],
+["Stonehenge",51.1789,-1.8262,2,"Stonehenge","Stencirkeln i södra England restes för omkring 4 500 år sedan."],
+["Mont-Saint-Michel",48.6361,-1.5115,2,"Mont-Saint-Michel","Klosterön i Normandie blir en ö vid högvatten."],
+["Victoriafallen",-17.9243,25.8572,2,"Victoria Falls","Zambezifloden störtar ner på gränsen mellan Zambia och Zimbabwe."],
+["Kilimanjaro",-3.0674,37.3556,2,"Mount Kilimanjaro","Afrikas högsta berg, 5 895 meter, i Tanzania."],
+["Taffelberget",-33.9628,18.4098,2,"Table Mountain","Det platta berget tornar upp sig över Kapstaden i Sydafrika."],
+["Moai på Påskön",-27.1258,-109.277,2,"Moai","Nästan 1 000 stenstatyer på den chilenska ön mitt i Stilla havet."],
+["Förbjudna staden",39.9163,116.3972,2,"Forbidden City","Kejsarpalatset i Peking var Kinas maktcentrum i nästan 500 år."],
+["Marina Bay Sands",1.2834,103.8607,2,"Marina Bay Sands","Tre hotelltorn i Singapore med en pool på taket, 200 meter upp."],
+["Petronas Towers",3.1579,101.7116,2,"Petronas Towers","Tvillingtornen i Kuala Lumpur var världens högsta byggnader 1998–2004."],
+["Iguazúfallen",-25.6953,-54.4367,2,"Iguazu Falls","Runt 275 vattenfall på gränsen mellan Argentina och Brasilien."],
+["Mount Rushmore",43.8791,-103.4591,2,"Mount Rushmore","Fyra presidenter huggna i berget i South Dakota."],
+["CN Tower",43.6426,-79.3871,2,"CN Tower","Toronto-tornet är 553 meter högt och har ett golv av glas."],
+["Alhambra",37.1761,-3.5881,2,"Alhambra","Morisk palatsborg i Granada i södra Spanien."],
+["Atomium",50.8949,4.3415,2,"Atomium","En järnkristall förstorad 165 miljarder gånger, byggd till världsutställningen i Bryssel 1958."],
+["Matterhorn",45.9763,7.6586,2,"Matterhorn","Det pyramidformade berget i Alperna ligger på gränsen mellan Schweiz och Italien."],
+["Preikestolen",58.9864,6.1904,2,"Preikestolen","Klippavsatsen hänger 604 meter över Lysefjorden i Norge."],
+["Karlsbron",50.0865,14.4114,2,"Charles Bridge","Stenbron över Moldau i Prag påbörjades 1357."],
+["Ha Long-bukten",20.9101,107.1839,2,"Ha Long Bay","Tusentals kalkstensöar reser sig ur havet i norra Vietnam."],
+["Rialtobron",45.438,12.3359,2,"Rialto Bridge","Den äldsta bron över Canal Grande i Venedig."],
+["Kölnerdomen",50.9413,6.9583,2,"Cologne Cathedral","Bygget tog över 600 år och blev klart först 1880."],
+["Space Needle",47.6205,-122.3493,2,"Space Needle","Utsiktstornet i Seattle byggdes till världsutställningen 1962."],
+["Giant's Causeway",55.2408,-6.5116,2,"Giant's Causeway","Omkring 40 000 sexkantiga basaltpelare på Nordirlands kust."],
+["Meteora",39.7217,21.6306,3,"Meteora","Kloster byggda högst upp på klippor i Thessalien i Grekland."],
+["Kiyomizu-dera",34.9949,135.785,3,"Kiyomizu-dera","Tempel i Kyoto med en stor träveranda byggd helt utan spikar."],
+["Borobudur",-7.6079,110.2038,3,"Borobudur","Världens största buddhistiska tempel, på Java i Indonesien."],
+["Perito Moreno-glaciären",-50.4967,-73.1377,3,"Perito Moreno Glacier","Glaciären i argentinska Patagonien är en av få som inte krymper."],
+["Salar de Uyuni",-20.1338,-67.4891,3,"Salar de Uyuni","Världens största saltöken, i Bolivia, blir en spegel när det regnar."],
+["Teotihuacán",19.6925,-98.8438,3,"Teotihuacan","Ruinstad nära Mexico City med Solpyramiden och Månpyramiden."],
+["Geirangerfjorden",62.1049,7.0941,3,"Geirangerfjord","Världsarvsfjord på Norges västkust med vattenfallet De sju systrarna."],
+["Hallgrímskirkja",64.1417,-21.9266,3,"Hallgrímskirkja","Kyrkan i Reykjavik är formad som basaltpelare."],
+["Vinterpalatset",59.9404,30.3139,3,"Winter Palace","Tsarernas palats i Sankt Petersburg rymmer i dag museet Eremitaget."],
+["Abu Simbel",22.3372,31.6258,3,"Abu Simbel temples","Templen i södra Egypten flyttades i bitar på 1960-talet för att inte hamna under vatten."],
+["Sheikh Zayed-moskén",24.4128,54.475,3,"Sheikh Zayed Grand Mosque","Den vita moskén i Abu Dhabi har en av världens största handknutna mattor."],
+["Potalapalatset",29.6578,91.1169,3,"Potala Palace","Dalai lamas tidigare palats i Lhasa i Tibet, 3 700 meter över havet."],
+["Wat Arun",13.7437,100.4889,3,"Wat Arun","Gryningens tempel vid floden Chao Phraya i Bangkok."],
+["Bagan",21.1717,94.8585,3,"Bagan","Över 2 000 tempel och pagoder på en slätt i Myanmar."],
+["Kinkaku-ji",35.0394,135.7292,3,"Kinkaku-ji","Det gyllene templet i Kyoto är täckt av bladguld."],
+["Jemaa el-Fna",31.6258,-7.9891,3,"Jemaa el-Fnaa","Torget i Marrakech fylls varje kväll av matstånd och gatuartister."],
+["Milford Sound",-44.6414,167.8974,3,"Milford Sound","Fjord i Nya Zeeland där det regnar runt 200 dagar om året."],
+["Moraine Lake",51.3217,-116.186,3,"Moraine Lake","Den turkosa sjön ligger i Banff nationalpark i de kanadensiska Klippiga bergen."],
+["Torres del Paine",-50.9423,-73.4068,3,"Torres del Paine National Park","Nationalpark i chilenska Patagonien med tre granittorn."],
+["Bledsjön",46.3636,14.0938,3,"Lake Bled","Sjön i Slovenien har en liten ö med en kyrka mitt i."],
+["Plitvicesjöarna",44.8654,15.582,3,"Plitvice Lakes National Park","16 sjöar i Kroatien förbundna med vattenfall."],
+["Cliffs of Moher",52.9715,-9.4309,3,"Cliffs of Moher","Klippor på Irlands västkust, upp till 214 meter höga."],
+["Antelope Canyon",36.8619,-111.3743,3,"Antelope Canyon","Smal slottskanjon i Arizona formad av vatten och vind."],
+["Shwedagonpagoden",16.7984,96.1495,3,"Shwedagon Pagoda","Den förgyllda pagoden i Yangon är Myanmars heligaste plats."]
+];
+
+const LIST=m=>m=="se"?CITIES:m=="eu"?EUC:WORLD;
+let WGEO=null,wgLoading=false;
 let W=600,H=1000,proj,path,MODE="se";
 // ritar polygoner med mjuka kurvor genom mittpunkterna i stället för raka streck
 function smooth(geo){
@@ -231,11 +335,12 @@ const lay=g.append("g");
 function setMap(mode){
  MODE=mode;base.selectAll("*").remove();
  if(mode=="se"){W=600;H=1000;proj=d3.geoTransverseMercator().rotate([-16,-62]).fitExtent([[30,30],[W-30,H-30]],{type:"MultiPoint",coordinates:[[10.95,55.33],[24.17,69.06],[11.1,69.06],[24.17,55.33]]})}
+ else if(mode=="world"){W=1000;H=500;proj=d3.geoNaturalEarth1().rotate([-10,0]).fitWidth(W-16,{type:"Sphere"});{const t=proj.translate(),y0=proj([0,84])[1],y1=proj([0,-57])[1];proj.translate([t[0]+8,t[1]-y0+(H-(y1-y0))/2])}}
  else{W=1000;H=900;proj=d3.geoAzimuthalEqualArea().rotate([-12,-52]).fitExtent([[10,10],[W-10,H-10]],{type:"MultiPoint",coordinates:[[-24,35],[40,35],[-10,71],[38,68],[34,34]]})}
  path=d3.geoPath(proj);
  svg.attr("viewBox",`0 0 ${W} ${H}`);
  base.append("rect").attr("x",-4000).attr("y",-4000).attr("width",9000).attr("height",9000).attr("fill","transparent");
- base.append("path").attr("class","grat").attr("d",path(d3.geoGraticule().step(mode=="se"?[5,2]:[10,10])()));
+ base.append("path").attr("class","grat").attr("d",path(d3.geoGraticule().step(mode=="se"?[5,2]:mode=="world"?[30,30]:[10,10])()));
  if(mode=="se"){
   if(SWE){
   base.selectAll(".nb").data(NB.features).join("path").attr("class","nb").attr("d",smooth);
@@ -243,6 +348,9 @@ function setMap(mode){
   base.append("path").attr("class","lake").attr("d",smooth(LAKES));
   base.append("path").attr("class","bord").attr("d",path(BORD));
   }
+ }else if(mode=="world"){
+  if(WGEO)base.selectAll(".wd").data(WGEO.features).join("path").attr("class","swe").attr("d",path);
+  else loadWorld();
  }else{
   if(EU)base.selectAll(".eu").data(EU.features).join("path").attr("class","swe").attr("d",smooth);
   else loadEU();
@@ -262,6 +370,73 @@ async function loadEU(){
   if(MODE=="eu"){const tr=d3.zoomTransform(svg.node());setMap("eu");svg.call(zoom.transform,tr)}
   st.textContent=old;if(pin||phase!="guess")st.style.display="none";
  }catch(e){st.textContent="Europakartan kunde inte laddas. Ladda om sidan.";euLoading=false}
+}
+async function loadWorld(){
+ if(wgLoading)return;wgLoading=true;
+ const st=$("hintmap"),old=st.textContent;st.style.display="";st.textContent="Laddar världskartan …";
+ try{
+  const r=await fetch("data/varlden.json");if(!r.ok)throw 0;WGEO=await r.json();
+  if(MODE=="world"){const tr=d3.zoomTransform(svg.node());setMap("world");svg.call(zoom.transform,tr)}
+  st.textContent=old;if(pin||phase!="guess")st.style.display="none";
+ }catch(e){st.textContent="Världskartan kunde inte laddas. Ladda om sidan.";wgLoading=false}
+}
+// ---------- Bilder från Wikipedia/Wikimedia Commons ----------
+let WIMG={},wP=null;
+const BADIMG=/map|karte|carte|locator|location|logo|flag|coat|collage|montage|diagram|plan\b|\.svg$|seal|emblem|icon|panorama.*360/i;
+const strip=h=>{const d=document.createElement("div");d.innerHTML=String(h||"");return d.textContent.replace(/\s+/g," ").trim()};
+async function wikiJSON(u){const r=await fetch(u);if(!r.ok)throw new Error("http "+r.status);return r.json()}
+function prepWorld(){
+ return wP||(wP=(async()=>{
+  const titles=WORLD.map(w=>w[4]);const name={};
+  for(let i=0;i<titles.length;i+=50){
+   const t=titles.slice(i,i+50);
+   const j=await wikiJSON("https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&piprop=thumbnail|name&pithumbsize=1280&titles="+encodeURIComponent(t.join("|")));
+   const q=j.query||{},map={};
+   for(const n of [...(q.normalized||[]),...(q.redirects||[])])map[n.to]=n.from;
+   const back=x=>{let k=x;for(let n=0;n<3&&map[k];n++)k=map[k];return k};
+   for(const p of Object.values(q.pages||{}))if(p.pageimage&&p.thumbnail&&p.thumbnail.source)name[back(p.title)]={file:p.pageimage,src:p.thumbnail.source};
+  }
+  const files=[...new Set(Object.values(name).map(v=>v.file))],meta={};
+  for(let i=0;i<files.length;i+=50){
+   const f=files.slice(i,i+50).map(x=>"File:"+x);
+   const j=await wikiJSON("https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=extmetadata|mime|size&iiextmetadatafilter=Artist|LicenseShortName&titles="+encodeURIComponent(f.join("|")));
+   const q=j.query||{},nm={};for(const n of q.normalized||[])nm[n.to]=n.from;
+   for(const p of Object.values(q.pages||{})){
+    const ii=p.imageinfo&&p.imageinfo[0];if(!ii||p.missing!==undefined)continue;
+    const em=ii.extmetadata||{};
+    meta[(nm[p.title]||p.title).replace(/^File:/,"").replace(/ /g,"_")]={mime:ii.mime,w:ii.width,h:ii.height,artist:strip(em.Artist&&em.Artist.value).slice(0,80),lic:strip(em.LicenseShortName&&em.LicenseShortName.value),page:p.title};
+   }
+  }
+  for(const w of WORLD){
+   const n=name[w[4]];if(!n)continue;
+   const m=meta[n.file.replace(/ /g,"_")];if(!m||!/jpe?g/.test(m.mime)||BADIMG.test(n.file)||m.w<500)continue;
+   WIMG[w[4]]={src:n.src,artist:m.artist||"okänd fotograf",lic:m.lic,page:"https://commons.wikimedia.org/wiki/"+encodeURIComponent(m.page.replace(/ /g,"_"))};
+  }
+  if(!Object.keys(WIMG).length)throw new Error("inga bilder");
+  return WIMG;
+ })().catch(e=>{wP=null;throw e}));
+}
+function showPhoto(c,revealed){
+ const f=$("photo");
+ if(MODE!="world"||!c){f.hidden=true;f.innerHTML="";return}
+ f.hidden=false;
+ const im=WIMG[c[4]];
+ if(!im){
+  f.innerHTML=wP?'<div class="ph">Laddar bilden …</div>':'<div class="ph">Bilden kunde inte laddas</div>';
+  if(!revealed)prepWorld().then(()=>{if(G&&G.list[G.round]===c&&phase!="reveal")showPhoto(c,false)},()=>{if(G&&G.list[G.round]===c){f.innerHTML='<div class="ph">Bilden kunde inte laddas. Gissa var '+esc(c[0])+' ligger.</div>'}});
+  return;
+ }
+ const cred=`Foto: ${esc(im.artist)}${im.lic?" · "+esc(im.lic):""} · `+(revealed?`<a href="${esc(im.page)}" target="_blank" rel="noopener">Wikimedia Commons</a>`:"Wikimedia Commons");
+ if(f.dataset.src!==im.src){f.dataset.src=im.src;f.innerHTML=`<img src="${esc(im.src)}" alt="Foto av platsen du ska gissa"><span class="zh">⤢ Förstora</span><figcaption></figcaption>`;
+  f.querySelector("img").onerror=()=>{f.dataset.src="";f.innerHTML='<div class="ph">Bilden kunde inte laddas. Gissa var '+esc(c[0])+' ligger.</div>'}}
+ f.querySelector("figcaption")&&(f.querySelector("figcaption").innerHTML=cred);
+ if(revealed){const im2=f.querySelector("img");if(im2)im2.alt="Foto av "+c[0]}
+}
+document.getElementById("photo").addEventListener("click",e=>{const im=e.target.closest("img");if(!im)return;const lb=$("lightbox");lb.querySelector("img").src=im.src;lb.querySelector("img").alt=im.alt;lb.classList.add("on")});
+document.getElementById("lightbox").onclick=()=>$("lightbox").classList.remove("on");
+document.addEventListener("keydown",e=>{if(e.key=="Escape")document.getElementById("lightbox").classList.remove("on")});
+function preloadNext(){
+ if(MODE!="world"||!G)return;const n=G.list[G.round+1];const im=n&&WIMG[n[4]];if(im){const i=new Image();i.src=im.src}
 }
 setMap("se");
 const resetZoom=(t=500)=>svg.transition().duration(t).call(zoom.transform,d3.zoomIdentity);
@@ -303,7 +478,8 @@ function drawPins(list,star){
 
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 function pool(level,map=MODE){
- const L=map=="se"?CITIES:EUC;
+ let L=LIST(map);
+ if(map=="world"){L=L.filter(c=>WIMG[c[4]]);if(level==1)return L.filter(c=>c[3]==1);if(level==2)return L.filter(c=>c[3]<=2);return L.filter(c=>c[3]>=2)}
  if(level==1) return L.filter(c=>c[3]==1);
  if(level==2) return map=="se"?L.filter(c=>c[3]<=2):L.slice();
  return L.filter(c=>c[3]>=2);
@@ -319,8 +495,9 @@ function newRound(){
  drawer(false);
  G.order=G.round%2?[1,0]:[0,1];G.step=0;G.guess=[null,null];
  const c=G.list[G.round];
- $("roundtxt").textContent=`Sträcka ${G.round+1} av ${G.list.length} · ${MODE=="se"?"Nästa station":"Nästa huvudstad"}`;
- board(c[0]);
+ $("roundtxt").textContent=MODE=="world"?`Bild ${G.round+1} av ${G.list.length} · Var är fotot taget?`:`Sträcka ${G.round+1} av ${G.list.length} · ${MODE=="se"?"Nästa station":"Nästa huvudstad"}`;
+ if(MODE=="world"){$("city").hidden=true;$("city").innerHTML="";$("photo").dataset.src="";$("photo").classList.remove("rv");showPhoto(c,false);preloadNext()}else{$("city").hidden=false;showPhoto(null);board(c[0])}
+ $("hintmap").textContent=MODE=="world"?"Klicka där du tror att fotot är taget":"Klicka där du tror att staden ligger";
  $("result").className="";$("result").innerHTML="";$("factmap").classList.remove("on");$("banner").classList.remove("on");
  if(ON){phase="guess";pin=null;drawPins([]);resetZoom(0);setTurn()}else handoff();
 }
@@ -335,7 +512,8 @@ function handoff(){
  phase="handoff";pin=null;drawPins([]);resetZoom(0);
  const p=cur(),c=G.list[G.round][0];
  $("hoTitle").textContent=`${S.names[p]}s tur`;
- $("hoText").textContent=G.step==0?`Var ligger ${c}? Den andra spelaren tittar bort.`:`${S.names[G.order[0]]} har satt sin nål, den är dold. Var ligger ${c}?`;
+ const qq=MODE=="world"?"Var är fotot taget?":`Var ligger ${c}?`;
+ $("hoText").textContent=G.step==0?`${qq} Den andra spelaren tittar bort.`:`${S.names[G.order[0]]} har satt sin nål, den är dold. ${qq}`;
  $("handoff").classList.add("on");
  setTurn();$("hoGo").focus();
 }
@@ -417,27 +595,28 @@ function reveal(){
   [0,1].map(i=>`<div class="bar"><span>${esc(S.names[i])}</span><span><b style="width:${Math.max(3,d[i]/max*100)}%;background:${COL[i]}"></b></span><em>${fmt(d[i])} km</em></div>`).join("");
  $("result").className="on";
  setTimeout(()=>celebrate(w,d),450);
- const F=MODE=="se"?FACTS:FACTS_EU;
+ if(MODE=="world"){$("city").hidden=false;board(c[0]);showPhoto(c,true);$("photo").classList.add("rv")}
+ const F=MODE=="se"?FACTS:MODE=="eu"?FACTS_EU:{[c[0]]:c[5]};
  if(F[c[0]]){$("factmap").innerHTML=`<b>Visste du det här om ${esc(c[0])}?</b>${esc(F[c[0]])}`;setTimeout(()=>$("factmap").classList.add("on"),1200)}
  $("turn").style.setProperty("--tc","var(--gold)");
  $("turntxt").textContent=`Här ligger ${c[0]}`;
  $("turnsub").textContent="Stjärnan visar rätt plats";
  $("hintmap").style.display="none";
  const last=G.round+1>=G.list.length;
- $("go").textContent=last?"Se slutresultat":"Nästa stad";$("go").disabled=false;$("go").focus();
+ $("go").textContent=last?"Se slutresultat":MODE=="world"?"Nästa bild":"Nästa stad";$("go").disabled=false;$("go").focus();
  renderScore();
 }
 // ---------- Onlineläge: varje spelare delar sitt eget läge (namn, låst gissning, redo) ----------
 const clean=s=>String(s||"").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e]/g,"").trim().slice(0,16)||"Kompis";
 const onst=s=>{$("onlst").textContent=s};
 function makeCfg(){
- const L=S.map=="se"?CITIES:EUC;
+ const L=LIST(S.map);
  const ids=shuffle(pool(S.level,S.map).slice()).slice(0,S.rounds).map(c=>L.indexOf(c));
  return {id:Math.floor(Math.random()*1e9),map:S.map,ids};
 }
 function validCfg(c){
- if(!c||typeof c!="object"||(c.map!="se"&&c.map!="eu")||!Number.isInteger(c.id)||!Array.isArray(c.ids)||!c.ids.length||c.ids.length>15)return null;
- const L=c.map=="se"?CITIES:EUC;
+ if(!c||typeof c!="object"||!["se","eu","world"].includes(c.map)||!Number.isInteger(c.id)||!Array.isArray(c.ids)||!c.ids.length||c.ids.length>15)return null;
+ const L=LIST(c.map);
  return c.ids.every(i=>Number.isInteger(i)&&i>=0&&i<L.length)?c:null;
 }
 function oppPeer(){
@@ -549,7 +728,7 @@ function startOnline(cfg){
  const o=oppPeer(),opp=o?clean(o.presence.name):"Kompis";
  S.names=ON.host?[ON.name,opp]:[opp,ON.name];
  S.map=cfg.map;if(cfg.map!=MODE)setMap(cfg.map);
- const L=cfg.map=="se"?CITIES:EUC;
+ const L=LIST(cfg.map);if(cfg.map=="world")prepWorld().catch(()=>{});
  G={round:0,list:cfg.ids.map(i=>L[i]),wins:[0,0],tot:[0,0],hist:[],guess:[null,null],order:[0,1],step:0};
  ON.nr.presence({g:null,ready:null}).catch(()=>{});
  for(const id of ["setup","end","handoff"])$(id).classList.remove("on");
@@ -639,7 +818,7 @@ function seg(id,key){
  el.onclick=e=>{const b=e.target.closest("button");if(!b)return;for(const x of el.children)x.setAttribute("aria-pressed",x==b);S[key]=isNaN(+b.dataset.v)?b.dataset.v:+b.dataset.v};
 }
 seg("segM","map");
-$("segM").addEventListener("click",()=>{if(S.map=="eu")loadEU()});seg("segP","play");
+$("segM").addEventListener("click",()=>{if(S.map=="eu")loadEU();if(S.map=="world"){loadWorld();prepWorld().catch(()=>{})}$("worldhint").hidden=S.map!="world"});seg("segP","play");
 $("segP").addEventListener("click",()=>{
  const on=S.play=="online";
  $("onl").hidden=!on;$("n2w").hidden=!on?false:true;
@@ -650,8 +829,13 @@ $("segP").addEventListener("click",()=>{
 });
 seg("segR","rounds");seg("segL","level");
 try{const s=JSON.parse(localStorage.getItem("kartspel")||"null");if(s&&Array.isArray(s.names)){$("n1").value=s.names[0];$("n2").value=s.names[1]}}catch(e){}
-$("setupform").onsubmit=e=>{
+$("setupform").onsubmit=async e=>{
  e.preventDefault();
+ if(S.map=="world"){
+  const b=$("startbtn"),t=b.textContent;b.disabled=true;b.textContent="Hämtar bilder …";
+  try{await prepWorld()}catch(err){b.disabled=false;b.textContent=t;onst("Bilderna kunde inte hämtas från Wikipedia. Kontrollera internetanslutningen och försök igen.");return}
+  b.disabled=false;b.textContent=t;onst("");
+ }
  if(S.play=="online"){goOnline(true,String(1000+Math.floor(Math.random()*9000)));return}
  S.names=[$("n1").value.trim()||"Spelare 1",$("n2").value.trim()||"Spelare 2"];
  try{localStorage.setItem("kartspel",JSON.stringify({names:S.names}))}catch(e){}
