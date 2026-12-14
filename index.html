@@ -438,22 +438,22 @@ function oppPeer(){
 // som spelet använder: presence, peers, onPeers.
 const MQTT_URLS=window.MQTT_URLS||["wss://broker.hivemq.com:8884/mqtt","wss://broker.emqx.io:8084/mqtt","wss://test.mosquitto.org:8081"];
 const BASE="var-ligger-staden-kartspel/v1/";
-function connectOne(url,will){
+function connectOne(url){
  return new Promise((res,rej)=>{
-  const cl=mqtt.connect(url,{clientId:"vls-"+Math.random().toString(36).slice(2,12),clean:true,connectTimeout:7000,reconnectPeriod:3000,keepalive:20,
-   will:{topic:will,payload:"",retain:true,qos:1}});
+  const cl=mqtt.connect(url,{clientId:"vls-"+Math.random().toString(36).slice(2,12),clean:true,connectTimeout:7000,reconnectPeriod:3000,keepalive:30});
   const to=setTimeout(()=>{cl.end(true);rej("timeout")},8000);
   cl.once("connect",()=>{clearTimeout(to);res(cl)});
   cl.once("error",()=>{clearTimeout(to);cl.end(true);rej("error")});
  });
 }
-const fresh=d=>d&&typeof d=="object"&&!Array.isArray(d)&&Math.abs(Date.now()-(+d.t||0))<90000;
+// Ett spelarläge räknas som aktuellt i 30 minuter, så att spelet finns kvar även om mobilen pausar en flik i bakgrunden.
+const fresh=d=>d&&typeof d=="object"&&!Array.isArray(d)&&Math.abs(Date.now()-(+d.t||0))<1800000;
 function peerRoom(host,code){
  return new Promise(async(res,rej)=>{
   if(!window.mqtt||typeof mqtt.connect!="function"){rej({code:"mqtt-saknas"});return}
   const mine=BASE+code+"/"+(host?"host":"guest"),theirs=BASE+code+"/"+(host?"guest":"host");
   let cl=null;
-  for(const url of MQTT_URLS){try{cl=await connectOne(url,mine);break}catch(e){}}
+  for(const url of MQTT_URLS){try{cl=await connectOne(url);break}catch(e){}}
   if(!cl){rej({code:"ingen-server"});return}
   const look=(topic,ms)=>new Promise(r=>{
    let done=false;
@@ -478,7 +478,9 @@ function peerRoom(host,code){
   });
   cl.subscribe(theirs,{qos:1});
   cl.on("connect",()=>{cl.subscribe(theirs,{qos:1});pub()});
-  const hb=setInterval(()=>{if(cl.connected)pub();if(opp&&Date.now()-seen>60000){opp=null;fire()}},15000);
+  const hb=setInterval(()=>{if(cl.connected)pub()},15000);
+  // När fliken kommer tillbaka från bakgrunden: anslut igen och hämta motspelarens senaste läge.
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="visible"){if(!cl.connected)try{cl.reconnect()}catch(e){}else{pub();cl.unsubscribe(theirs,()=>cl.subscribe(theirs,{qos:1}))}}});
   const api={
    presence:async p=>{me={...me};for(const k in p){if(p[k]===null)delete me[k];else me[k]=p[k]}pub();fire()},
    peers:()=>[{sameTab:true,kind:"viewer",presence:me},...(opp?[{sameTab:false,kind:"viewer",presence:opp}]:[])],
@@ -487,7 +489,6 @@ function peerRoom(host,code){
    onConnection:()=>()=>{},
    leave:()=>{clearInterval(hb);try{cl.publish(mine,"",{retain:true,qos:1},()=>cl.end())}catch(e){}}
   };
-  addEventListener("pagehide",()=>{try{cl.publish(mine,"",{retain:true,qos:0})}catch(e){}});
   res(api);
  });
 }
