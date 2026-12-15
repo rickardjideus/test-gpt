@@ -12,6 +12,7 @@ const clean=s=>String(s||"").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u
 const RM=matchMedia("(prefers-reduced-motion: reduce)");
 const MOB=matchMedia("(max-width:899px)");
 const DATA="data/";
+const TXTV=["#F08C66","#47C5B5"];
 const COLV=["#E87850","#47C5B5"];
 const MAPNAME={se:"Sverige",eu:"Europa",world:"Världen"};
 const RESA={se:"Sverigeresan",eu:"Europaresan",world:"Jorden runt"};
@@ -22,7 +23,7 @@ const LVN={1:"Turisten",2:"Upptäckaren",3:"Kartografen"};
 const LS="narmast-vinner-v2";
 let PREF={};try{PREF=JSON.parse(localStorage.getItem(LS)||"{}")||{}}catch(e){PREF={}}
 const savePref=()=>{try{localStorage.setItem(LS,JSON.stringify(PREF))}catch(e){}};
-let S={names:[PREF.n1||"Spelare 1",PREF.n2||"Spelare 2"],rounds:[5,10,15].includes(PREF.rounds)?PREF.rounds:10,level:[1,2,3].includes(PREF.level)?PREF.level:2,map:["se","eu","world"].includes(PREF.map)?PREF.map:"se",play:["online","solo"].includes(PREF.play)?PREF.play:"local"};
+let S={names:[PREF.n1||"Spelare 1",PREF.n2||"Spelare 2"],rounds:[5,10,15].includes(PREF.rounds)?PREF.rounds:10,level:[1,2,3].includes(PREF.level)?PREF.level:2,map:["se","eu","world"].includes(PREF.map)?PREF.map:"se",play:["online","solo"].includes(PREF.play)?PREF.play:"local",dt:PREF.dt=="classic"?"classic":"precision"};
 
 // ---------- Ljud (Web Audio, inga ljudfiler) ----------
 const SND={on:PREF.sound!==false,ctx:null};
@@ -165,7 +166,7 @@ async function loadEU(){
  if(euLoading)return;euLoading=true;
  hintMap("Laddar Europakartan …");
  try{
-  const r=await fetch(DATA+"europa.json");if(!r.ok)throw 0;EU=await r.json();
+  EU=await fetchRetry(DATA+"europa.json",4,n=>hintMap(`Europakartan laddas långsamt … nytt försök ${n}`));
   if(MODE=="eu"){const tr=d3.zoomTransform(svg.node());setMap("eu");svg.call(zoom.transform,tr)}
   setTurn();
  }catch(e){euLoading=false;hintMap("Europakartan kunde inte laddas. Kontrollera nätet och ladda om sidan.")}
@@ -174,12 +175,20 @@ async function loadWorld(){
  if(wgLoading)return;wgLoading=true;
  hintMap("Laddar jordgloben …");
  try{
-  const r=await fetch(DATA+"varlden.json");if(!r.ok)throw 0;WGEO=await r.json();
+  WGEO=await fetchRetry(DATA+"varlden.json",4,n=>hintMap(`Jordgloben laddas långsamt … nytt försök ${n}`));
   if(MODE=="world")globeDraw();
   setTurn();
  }catch(e){wgLoading=false;hintMap("Jordgloben kunde inte laddas. Kontrollera nätet och ladda om sidan.")}
 }
 function hintMap(t){$("maphint").textContent=t||""}
+// Nålar får bara sättas när kartan för det aktuella resmålet är färdigladdad.
+const mapReady=()=>MODE=="se"?!!SWE:MODE=="eu"?!!EU:!!WGEO;
+async function fetchRetry(url,tries,onWait){
+ for(let i=0;;i++){
+  try{const r=await fetch(url,{cache:"force-cache"});if(!r.ok)throw new Error("http "+r.status);return await r.json()}
+  catch(e){if(i>=tries-1)throw e;onWait&&onWait(i+1);await new Promise(z=>setTimeout(z,1500*(i+1)))}
+ }
+}
 
 // ---------- Nålar, mål och avståndslinjer ----------
 let OV={pins:[],tgt:null,prog:0,showTgt:false};
@@ -272,24 +281,64 @@ function prepWorld(){
  })().catch(e=>{wP=null;throw e}));
 }
 const credit=(im,link)=>`Foto: ${esc(im.artist)}${im.lic?" · "+esc(im.lic):""} · `+(link?`<a href="${esc(im.page)}" target="_blank" rel="noopener">Wikimedia Commons</a>`:"Wikimedia Commons");
-function showPhoto(c,revealed){
+// Visar fotot. cb(ok) anropas en gång när det står klart om fotot gick att ladda (tidsgräns 10 s).
+function showPhoto(c,revealed,cb){
  const f=$("photo");
  if(MODE!="world"||!c){f.hidden=true;f.innerHTML="";f.dataset.src="";return}
  f.hidden=false;
+ let told=false,to=0;
+ const tell=ok=>{if(told||!cb)return;told=true;clearTimeout(to);cb(ok)};
+ if(cb)to=setTimeout(()=>tell(false),10000);
  const im=WIMG[c[4]];
- const fail=()=>{f.dataset.src="";f.innerHTML=`<div class="ph">Fotot kunde inte laddas. Gissa var ${esc(c[0])} ligger.</div>`;if(!revealed){$("qname").textContent=c[0];$("qsub").textContent="Var ligger platsen?"}};
  if(!im){
-  f.innerHTML='<div class="ph">Hämtar fotot …</div>';
-  if(!revealed)prepWorld().then(()=>{if(G&&G.list[G.round]===c&&phase!="reveal")showPhoto(c,false)},()=>{if(G&&G.list[G.round]===c)fail()});
+  f.dataset.src="";f.innerHTML='<div class="ph">Hämtar fotot …</div>';
+  if(revealed){tell(false);return}
+  prepWorld().then(()=>{
+   if(!G||G.list[G.round]!==c||phase=="reveal"){tell(false);return}
+   if(WIMG[c[4]])showPhoto(c,false,ok=>tell(ok));else tell(false);
+  },()=>tell(false));
   return;
  }
  if(f.dataset.src!==im.src){
   f.dataset.src=im.src;
-  f.innerHTML=`<img src="${esc(im.src)}" alt="Foto av platsen du ska gissa" decoding="async"><span class="zh">Förstora</span><figcaption></figcaption>`;
-  f.querySelector("img").onerror=fail;
+  f.innerHTML=`<img src="${esc(im.src)}" alt="${revealed?"Foto av "+esc(c[0]):"Foto av platsen du ska gissa"}" decoding="async"><span class="zh">Förstora</span><figcaption></figcaption>`;
+ }
+ const i2=f.querySelector("img");
+ if(i2){
+  if(revealed)i2.alt="Foto av "+c[0];
+  if(i2.complete&&i2.naturalWidth)tell(true);
+  else if(i2.complete&&f.dataset.bad===im.src)tell(false);
+  else{i2.addEventListener("load",()=>tell(true),{once:true});i2.addEventListener("error",()=>{f.dataset.bad=im.src;tell(false)},{once:true})}
  }
  const fc=f.querySelector("figcaption");if(fc)fc.innerHTML=credit(im,revealed);
- const i2=f.querySelector("img");if(i2&&revealed)i2.alt="Foto av "+c[0];
+}
+// Bildfrågan: fotot om det gick att ladda (online: hos båda spelarna), annars får båda samma namnfråga.
+function askPhoto(c){
+ const r=G.round,q=G.q;
+ showPhoto(c,false,ok=>{
+  if(!G||G.q!==q||q.r!==r||phase=="reveal")return;
+  q.mine=ok;
+  if(ON){
+   ON.nr.presence({im:{id:ON.cfgId,r,ok}}).catch(()=>{});
+   const o=oppPeer(),im=o&&o.presence.im;
+   if(im&&im.id===ON.cfgId&&im.r===r)q.opp=!!im.ok;
+  }
+  if(!ON||!ok)setQ(ok?"photo":"name",ok?null:"me");
+  else if(q.opp!=null)setQ(q.opp?"photo":"name","opp");
+  else setTurn();
+ });
+}
+function setQ(mode,who){
+ const q=G.q;if(!q||q.mode!=null)return;
+ q.mode=mode;
+ if(mode=="name"){
+  const c=G.list[G.round],f=$("photo");
+  f.dataset.src="";
+  const why=who=="opp"?`Fotot kunde inte laddas hos ${esc(S.names[1-(ON?ON.me:0)])}`:"Fotot kunde inte laddas";
+  f.innerHTML=`<div class="ph">${why}, så den här etappen blir en namnfråga${ON?" för er båda":""}.</div>`;
+  $("qname").hidden=false;setDest(c[0]);$("qsub").textContent="Var ligger platsen?";
+ }
+ setTurn();
 }
 $("photo").addEventListener("click",e=>{const im=e.target.closest("img");if(!im)return;const lb=$("lightbox");lb.querySelector("img").src=im.src;lb.querySelector("img").alt=im.alt;lb.classList.add("on")});
 $("lightbox").onclick=()=>$("lightbox").classList.remove("on");
@@ -299,7 +348,7 @@ function preloadNext(){if(MODE!="world"||!G)return;const n=G.list[G.round+1];con
 // Duellbanken används på samma skärm och online. Ensamläget har en egen bank utan överlapp,
 // så att man inte kan träna på duellernas destinationer.
 const LIST=(m,solo)=>solo?(m=="se"?CITIES_SOLO:m=="eu"?EUC_SOLO:WORLD_SOLO):(m=="se"?CITIES:m=="eu"?EUC:WORLD);
-let ON=null,G=null,phase="home",pin=null,FX=0,revealDone=false;
+let ON=null,G=null,phase="home",pin=null,FX=0,revealDone=false,revealSkip=null;
 function pool(level,map,solo){
  let L=LIST(map,solo);
  if(map=="world")L=L.filter(c=>WIMG[c[4]]);
@@ -307,15 +356,42 @@ function pool(level,map,solo){
  if(level==2)return L.filter(c=>c[3]<=2);
  return L.filter(c=>c[3]>=2);
 }
-const newGame=(list,map,level,solo)=>{document.body.classList.toggle("solo",!!solo);return {round:0,list,map,level,solo:!!solo,np:solo?1:2,rounds:list.length,wins:[0,0],pts:[0,0],shown:[0,0],tot:[0,0],hist:[],guess:[null,null],order:[0,1],step:0}};
+// Räcker inte svårighetsgradens resmål fylls resan på med närmaste svårighetsgrad,
+// i stället för att resan tyst blir kortare än vald längd.
+function poolInfo(level,map,solo,rounds){
+ const base=pool(level,map,solo);
+ let L=LIST(map,solo);if(map=="world")L=L.filter(c=>WIMG[c[4]]);
+ const near=level==1?L.filter(c=>c[3]==2):level==3?L.filter(c=>c[3]==1):[];
+ const extra=base.length<rounds?shuffle(near.slice()).slice(0,rounds-base.length):[];
+ return {base,extra,total:Math.min(rounds,base.length+extra.length)};
+}
+function pickList(level,map,solo,rounds){
+ const {base,extra}=poolInfo(level,map,solo,rounds);
+ return shuffle(shuffle(base.slice()).slice(0,rounds).concat(extra));
+}
+const newGame=(list,map,level,solo,dt)=>{document.body.classList.toggle("solo",!!solo);return {round:0,list,map,level,solo:!!solo,dt:solo?"solo":dt=="classic"?"classic":"precision",np:solo?1:2,rounds:list.length,wins:[0,0],pts:[0,0],shown:[0,0],tot:[0,0],hist:[],guess:[null,null],order:[0,1],step:0,q:null}};
+// Det som avgör duellen: vunna etapper i Klassisk duell, annars totalpoäng.
+const metric=i=>G.dt=="classic"?G.wins[i]:G.pts[i];
+const DTN={precision:"Precisionsduell",classic:"Klassisk duell",solo:"Ensam"};
+// Vinnaren: Klassisk duell avgörs av vunna etapper och vid lika av poängen, Precisionsduell av poängen.
+function winnerOf(){
+ if(G.dt=="classic"&&G.wins[0]!==G.wins[1])return G.wins[0]>G.wins[1]?0:1;
+ return G.pts[0]>G.pts[1]?0:G.pts[1]>G.pts[0]?1:-1;
+}
+const leaderOf=m=>m[0]>m[1]?0:m[1]>m[0]?1:-1;
 function start(){
  if(S.map!=MODE)setMap(S.map);
  const solo=S.play=="solo";
- const p=shuffle(pool(S.level,S.map,solo).slice());
- G=newGame(p.slice(0,Math.min(S.rounds,p.length)),S.map,S.level,solo);
+ const list=pickList(S.level,S.map,solo,S.rounds);
+ if(!list.length){screen("setup");$("setupst").textContent="Det finns inga resmål för det här valet just nu. Välj ett annat resmål eller en annan svårighetsgrad.";return}
+ G=newGame(list,S.map,S.level,solo,S.dt);
  screen(null);newRound();
 }
 const cur=()=>G.order[G.step];
+// Spärr mot dubbeltryck: ett snabbt andra tryck får inte hoppa över nästa steg.
+const GUARD={until:0};
+const guard=ms=>{const n=performance.now();if(n<GUARD.until)return false;GUARD.until=n+ms;return true};
+const hold=ms=>{GUARD.until=Math.max(GUARD.until,performance.now()+ms)};
 const AWN=["Mitt i prick!","Mästarkartograf","På rätt spår","Bra lokalsinne","Vilse på äventyr"];
 const AWT={se:[5,20,50,120],eu:[15,60,180,450],world:[50,250,800,2000]};
 const award=(map,d)=>{const t=AWT[map]||AWT.se;let i=0;while(i<4&&d>t[i])i++;return i};
@@ -325,14 +401,16 @@ const points=(map,d)=>Math.max(0,Math.min(100,Math.round(100*Math.exp(-d/(PD[map
 const qText=m=>m=="world"?"Var är fotot taget?":m=="eu"?"Var på kartan ligger staden?":"Var på kartan ligger platsen?";
 
 function newRound(){
- FX++;revealDone=false;
+ FX++;revealDone=false;revealSkip=null;$("go").classList.remove("skip");
+ G.shown=[metric(0),metric(1)];
+ G.q={r:G.round,mine:null,opp:null,mode:MODE=="world"?null:"name"};
  document.body.classList.remove("revealed");
  closeSheet();$("plaque").classList.remove("on");
  G.order=G.solo||G.round%2==0?[0,1]:[1,0];G.step=0;G.guess=[null,null];pin=null;
  OV={pins:[],tgt:null,prog:0,showTgt:false};drawOverlay();
  const c=G.list[G.round];
  $("qeye").textContent=MODE=="world"?"Bildfråga":"Nästa destination";
- if(MODE=="world"){$("qname").textContent="";$("qname").hidden=true;$("qsub").textContent=qText(MODE);$("photo").dataset.src="";showPhoto(c,false);preloadNext()}
+ if(MODE=="world"){$("qname").textContent="";$("qname").hidden=true;$("qsub").textContent=qText(MODE);$("photo").dataset.src="";askPhoto(c);preloadNext()}
  else{$("qname").hidden=false;setDest(c[0]);$("qsub").textContent=qText(MODE);showPhoto(null)}
  renderHeader();renderLog();
  resetZoom(0);
@@ -347,7 +425,7 @@ function setDest(name){
 function handoff(){
  phase="handoff";pin=null;OV.pins=[];drawOverlay();resetZoom(0);
  const p=cur(),c=G.list[G.round],other=G.order[1-G.step];
- $("pass").style.setProperty("--pc",COLV[p]);
+ $("pass").style.setProperty("--pc",COLV[p]);$("pass").style.setProperty("--pci",["#a84d2b","#1a7066"][p]);
  $("hName").textContent=S.names[p];
  $("hStage").textContent=`${G.round+1} / ${G.list.length}`;
  $("hTrip").textContent=MAPNAME[MODE];
@@ -357,46 +435,112 @@ function handoff(){
  screen("handoff");setTurn();
  setTimeout(()=>$("hoGo").focus({preventScroll:true}),50);
 }
-$("hoGo").onclick=()=>{screen(null);phase="guess";setTurn();sfx.ui()};
+$("hoGo").onclick=()=>{if(!guard(300))return;screen(null);phase="guess";hold(250);setTurn();sfx.ui()};
 function setTurn(){
  if(!G||phase=="home")return;
  if(phase=="guess"||phase=="handoff"){
   const p=ON?ON.me:cur();
   $("turn").style.setProperty("--tc",COLV[p]);
   $("turntxt").textContent=`${S.names[p]}, det är din tur!`;
-  goLabel("lock","Lås min gissning");$("go").disabled=!pin;
+  goLabel("lock","Lås min gissning");$("go").disabled=!pin||!mapReady();
   $("hint").textContent=pin?"Du kan flytta din nål tills du låser svaret.":"Tryck på kartan där du tror att "+(MODE=="world"?"fotot är taget.":"destinationen ligger.");
-  const loading=(MODE=="eu"&&!EU)||(MODE=="world"&&!WGEO)||(MODE=="se"&&!SWE);
-  if(!loading)hintMap(pin||phase!="guess"?"":"Tryck på kartan för att sätta ut din nål");
+  if(!mapReady())hintMap(MODE=="world"?"Jordgloben laddas …":MODE=="eu"?"Europakartan laddas …":"Sverigekartan laddas …");
+  else if(G.q&&G.q.mode==null)hintMap(ON?"Väntar på att fotot laddas hos er båda …":"Fotot laddas …");
+  else hintMap(pin||phase!="guess"?"":"Tryck på kartan för att sätta ut din nål");
  }
 }
 function goLabel(icon,text){
  $("gotxt").textContent=text;
  const u=$("go").querySelector("svg");if(u)u.style.display=icon?"":"none";
 }
-svg.on("click",e=>{
- if(phase!="guess")return;
+// Kan man sätta en nål just nu? Kräver gissningsfas, färdig karta och (i Världen online) att frågan är bestämd.
+const canPlace=()=>phase=="guess"&&mapReady()&&!!G&&!!G.q&&G.q.mode!=null;
+svg.on("click",e=>placeAt(e));
+function placeAt(e){
+ if(phase!="guess")return false;
+ if(!mapReady()){hintMap("Kartan laddas – vänta ett ögonblick …");return false}
+ if(!canPlace()){hintMap("Fotot laddas – vänta ett ögonblick …");return false}
  const [x,y]=d3.pointer(e,g.node());
  const ll=proj.invert([x,y]);
- if(!ll||!isFinite(ll[0])||!isFinite(ll[1])||(MODE=="world"&&!gvis(ll)))return;
+ if(!ll||!isFinite(ll[0])||!isFinite(ll[1])||(MODE=="world"&&!gvis(ll)))return false;
  const i=ON?ON.me:cur();
  pin={i,key:"p"+i,ini:(S.names[i]||"?").charAt(0).toUpperCase(),ll:[ll[1],ll[0]],drop:RM.matches?1:0};
  OV.pins=[pin];
  animate(260,u=>{pin.drop=u;drawOverlay()},FX,d3.easeBackOut);
  sfx.pin();buzz(8);setTurn();
+ return true;
+}
+// Tangentbord på kartan: pilar flyttar (vrider jordgloben), + och − zoomar, Enter eller mellanslag sätter nålen vid siktet.
+// Trycker man Enter igen utan att ha flyttat kartan låses gissningen.
+const KB={pin:null,view:""};
+const viewKey=()=>MODE=="world"?proj.rotate().map(v=>v.toFixed(3)).join()+proj.scale().toFixed(2):String(d3.zoomTransform(svg.node()));
+svg.on("keydown",e=>{
+ const k=e.key,t=d3.zoomTransform(svg.node()),st=(W/12)/t.k;
+ const mv={ArrowLeft:[st,0],ArrowRight:[-st,0],ArrowUp:[0,st],ArrowDown:[0,-st]}[k];
+ if(mv){e.preventDefault();svg.interrupt();svg.call(zoom.translateBy,mv[0],mv[1]);if(MODE!="world")coordLabel();return}
+ if(k=="+"||k=="="){e.preventDefault();svg.call(zoom.scaleBy,1.5);return}
+ if(k=="-"||k=="_"){e.preventDefault();svg.call(zoom.scaleBy,1/1.5);return}
+ if(k=="0"){e.preventDefault();resetZoom(0);return}
+ if(k=="Enter"||k==" "){
+  e.preventDefault();e.stopPropagation();
+  if(phase=="reveal"){$("go").click();return}
+  if(phase!="guess")return;
+  if(k=="Enter"&&pin&&KB.pin===pin&&KB.view===viewKey()&&!$("go").disabled){$("go").click();return}
+  const r=svg.node().getBoundingClientRect();
+  if(placeAt({clientX:r.left+r.width/2,clientY:r.top+r.height/2})){KB.pin=pin;KB.view=viewKey();$("hint").textContent="Nålen sitter vid siktet. Tryck Enter igen för att låsa, eller flytta kartan och sätt om nålen."}
+ }
 });
 $("go").onclick=()=>{
+ if(phase=="reveal"&&!revealDone&&revealSkip){if(guard(250))revealSkip(true);return}
+ if(!guard(400))return;
  if(ON){onlineGo();return}
- if(phase=="guess"&&pin){
+ if(phase=="guess"&&pin&&mapReady()){
   G.guess[cur()]=pin;sfx.lock();buzz(18);
   if(G.step==0&&!G.solo){G.step=1;handoff()}else reveal();
  }else if(phase=="reveal"&&revealDone){sfx.ui();next()}
 };
 function next(){G.round++;if(G.round>=G.list.length)end();else newRound()}
 
+// Avstånd som skulle se lika ut efter avrundning visas med fler decimaler, så att det syns vem som var närmast.
+const fmtN=(d,dec)=>d.toLocaleString("sv-SE",{minimumFractionDigits:dec,maximumFractionDigits:dec});
+function fmtDs(ds){
+ const a=ds.map(fmt);
+ if(ds.length<2||a[0]!==a[1]||ds[0]===ds[1])return a;
+ for(const dec of [1,2,3]){const b=ds.map(x=>fmtN(x,dec));if(b[0]!==b[1]||dec==3)return b}
+}
+const fmtGap=x=>x<1?Math.max(1,Math.round(x*1000))+" meter":fmt(x)+" km";
+
+// Situationsanpassade meddelanden: små marginaler, ledarskiften, upphämtningar och matchbollar.
+function situation(d,w,pt,before){
+ const out=[],n=G.list.length,rem=n-(G.round+1);
+ if(G.solo){
+  const prev=G.hist.slice(0,-1).map(h=>h.p[0]);
+  const key=`${G.map}-${G.level}-${n}`,rec=+((PREF.best||{})[key])||0;
+  if(rec&&G.pts[0]>rec&&G.pts[0]-pt[0]<=rec)out.push("Du har passerat ditt rekord!");
+  else if(prev.length&&pt[0]>Math.max(...prev)&&pt[0]>=50)out.push("Din bästa etapp hittills!");
+  const last3=G.hist.slice(-3);
+  if(last3.length==3&&last3.every(h=>h.p[0]>=70)&&!out.length)out.push(`${last3.length} starka etapper i rad!`);
+  if(rem==1&&!out.length)out.push("Sista etappen väntar!");
+  return out;
+ }
+ const after=[metric(0),metric(1)],lb=leaderOf(before),la=leaderOf(after),lead=Math.abs(after[0]-after[1]);
+ const classic=G.dt=="classic",per=classic?1:100,unit=classic?(lead==1?"etapp":"etapper"):"poäng",nm=i=>S.names[i];
+ if(rem==0){const wn=winnerOf();out.push(wn<0?"Resan slutar helt jämnt!":`${nm(wn)} vinner resan!`)}
+ else if(la>=0&&lead>per*rem)out.push(`${nm(la)} har redan säkrat segern!`);
+ else if(rem==1)out.push(la>=0?`Sista etappen: ${nm(la)} leder med ${lead} ${unit}.`:"Allt avgörs på sista etappen!");
+ else if(la>=0&&(classic?lead>=rem-1:lead>100*(rem-1)-30))out.push(`Matchboll för ${nm(la)}!`);
+ else if(lb>=0&&la>=0&&lb!==la)out.push(`Ledarskifte! ${nm(la)} tar över ledningen.`);
+ else if(lb<0&&la>=0&&G.round>0)out.push(`${nm(la)} tar ledningen.`);
+ else if(lb>=0&&la<0)out.push("Helt lika i ställningen!");
+ else if(w>=0&&lb>=0&&lb!==w&&(classic||Math.abs(before[0]-before[1])-lead>=40))out.push(`Upphämtning! ${nm(w)} knappar in.`);
+ if(w>=0){const gap=Math.abs(d[0]-d[1]),t0=(AWT[G.map]||AWT.se)[0];if(gap<Math.max(t0,.04*Math.max(d[0],d[1])))out.push(`Bara ${fmtGap(gap)} skilde!`)}
+ return out.slice(0,2);
+}
+
 // Avslöjande: all spellogik räknas ut direkt, animationerna är bara visuella.
 function reveal(){
  phase="reveal";revealDone=false;
+ const before=[metric(0),metric(1)];
  const c=G.list[G.round],t=[c[1],c[2]];
  const d=G.guess.slice(0,G.np).map(p=>km(p.ll,t));
  const pt=d.map(x=>points(G.map,x));
@@ -404,8 +548,9 @@ function reveal(){
  if(!G.solo&&w>=0)G.wins[w]++;
  d.forEach((x,i)=>{G.tot[i]+=x;G.pts[i]+=pt[i]});
  const aw=d.map(x=>award(G.map,x));
- G.hist.push({city:c[0],ll:t,d,p:pt,w,aw});
- revealFx(c,d,w,aw,pt);
+ G.hist.push({city:c[0],c,ll:t,d,p:pt,w,aw,ds:fmtDs(d),msg:null});
+ const msg=situation(d,w,pt,before);G.hist[G.hist.length-1].msg=msg;
+ revealFx(c,d,w,aw,pt,msg);
 }
 function animate(dur,fn,tok,ease){
  if(RM.matches||!dur){fn(1);return}
@@ -414,58 +559,67 @@ function animate(dur,fn,tok,ease){
  requestAnimationFrame(step);
 }
 const later=(ms,fn,tok)=>{if(RM.matches){fn();return}setTimeout(()=>{if(tok===FX)fn()},ms)};
-function revealFx(c,d,w,aw,pt){
- const tok=++FX,rm=RM.matches;
+// Sekvensen tar cirka 2,8 s: zoom, nålar, mål, avståndslinjer, vinnare och poäng. "Hoppa över" går direkt till slutläget.
+function revealFx(c,d,w,aw,pt,msg){
+ const tok=++FX,rm=RM.matches,ds=fmtDs(d);
  document.body.classList.add("revealed");
- hintMap("");$("go").disabled=true;goLabel(null,"Avslöjar …");
+ hintMap("");
+ $("go").disabled=false;$("go").classList.add("skip");goLabel(null,"Hoppa över animationen");
  $("turn").style.setProperty("--tc","#E8B85A");$("turntxt").textContent=G.solo?"Din gissning är låst":"Gissningarna är låsta";
- $("hint").textContent="Håll i hatten …";
+ $("hint").textContent="Tryck på knappen för att se resultatet direkt.";
+ hold(350);
  if(!rm)sfx.suspense();
  const t=[c[1],c[2]];
  OV={pins:G.guess.slice(0,G.np).map((p,i)=>({i,key:"p"+i,ini:(S.names[i]||"?").charAt(0).toUpperCase(),ll:p.ll,drop:rm?1:0,label:null})),tgt:{key:"t",ll:t,name:c[0]},prog:0,showTgt:rm};
  drawOverlay();
- buildSheet(c,d,w,aw,pt);
- fitAll(rm?0:1000);
+ buildSheet(c,d,w,aw,pt,msg);
+ fitAll(rm?0:700);
+ const showName=()=>{if(MODE=="world"){$("qname").hidden=false;setDest(c[0]);if(G.q&&G.q.mode=="photo"){$("qsub").textContent="Här är fotot taget";showPhoto(c,true)}else $("qsub").textContent="Här ligger "+c[0]}else $("qsub").textContent="Här ligger "+c[0]};
  // 1. nålarna landar
- OV.pins.forEach((p,k)=>later(350+k*170,()=>animate(420,u=>{p.drop=u;drawOverlay()},tok,d3.easeBounceOut),tok));
+ OV.pins.forEach((p,k)=>later(250+k*120,()=>animate(380,u=>{p.drop=u;drawOverlay()},tok,d3.easeBounceOut),tok));
  // 2. rätt destination avslöjas
- later(1150,()=>{OV.showTgt=true;drawOverlay();sfx.target();
-  if(MODE=="world"){$("qname").hidden=false;setDest(c[0]);$("qsub").textContent="Här är fotot taget";showPhoto(c,true)}
-  else $("qsub").textContent="Här ligger "+c[0];
- },tok);
+ later(800,()=>{OV.showTgt=true;drawOverlay();sfx.target();showName()},tok);
  // 3. avståndslinjer och kilometer räknas upp
- later(1550,()=>{
+ later(1050,()=>{
   let lastTick=0;
-  animate(1000,u=>{OV.prog=u;OV.pins.forEach(p=>{p.label=fmt(d[p.i]*u)+" km"});drawOverlay();const n=performance.now();if(n-lastTick>80&&u<1){lastTick=n;sfx.tick()}},tok,d3.easeCubicOut);
+  animate(900,u=>{OV.prog=u;OV.pins.forEach(p=>{p.label=fmt(d[p.i]*u)+" km"});drawOverlay();const n=performance.now();if(n-lastTick>80&&u<1){lastTick=n;sfx.tick()}},tok,d3.easeCubicOut);
  },tok);
- // 4. vinnaren och poängställningen
- later(2750,()=>{
-  OV.prog=1;OV.pins.forEach(p=>{p.label=fmt(d[p.i])+" km"});drawOverlay();
-  plaque(w,aw,pt);
+ // 4. vinnaren, poängen och resultatarket
+ let done=false;
+ const finish=skipped=>{
+  if(done)return;done=true;revealDone=true;
+  const t2=++FX;revealSkip=null;
+  if(skipped){svg.interrupt();fitAll(0)}
+  OV.showTgt=true;OV.prog=1;OV.pins.forEach(p=>{p.drop=1;p.label=ds[p.i]+" km"});drawOverlay();
+  if(skipped)showName();
+  if(!(skipped&&MOB.matches))plaque(w,aw,pt,msg);
   const bestTier=Math.min(...aw);
   if(G.solo?aw[0]<=2:w>=0){sfx.win();buzz([30,50,70])}else{sfx.tie();buzz(30)}
-  if(w>=0&&bestTier<=1)confetti([COLV[w],"#E8B85A","#F4EBD8"],bestTier==0?260:140);
-  later(700,()=>{G.shown=G.pts.slice();renderHeader("all");sfx.score()},tok);
-  // På mobil får skylten synas klart innan resultatarket glider upp (annars täcker de varandra).
-  if(MOB.matches&&!rm)later(1500,()=>{openSheet();countSheet(d,tok)},tok);else{openSheet();countSheet(d,tok)}
-  revealDone=true;
+  if(w>=0&&bestTier<=1&&!skipped)confetti([COLV[w],"#E8B85A","#F4EBD8"],bestTier==0?260:140);
+  const upd=()=>{G.shown=[metric(0),metric(1)];renderHeader("all");sfx.score()};
+  if(rm||skipped)upd();else later(300,upd,t2);
+  // På mobil hinner skylten synas innan resultatarket glider upp (annars täcker de varandra).
+  if(MOB.matches&&!rm&&!skipped)later(950,()=>{openSheet();countSheet(ds,t2)},t2);else{openSheet();countSheet(ds,t2)}
+  revealDone=true;$("go").classList.remove("skip");
   $("turntxt").textContent=G.solo?`+${pt[0]} poäng`:w<0?"Exakt lika nära!":`${S.names[w]} tar etappen`;
   $("turn").style.setProperty("--tc",w<0?"#E8B85A":COLV[w]);
-  $("hint").textContent=G.round+1>=G.list.length?"Det var sista etappen.":"Nästa destination väntar.";
   const last=G.round+1>=G.list.length;
+  $("hint").textContent=last?"Det var sista etappen.":"Nästa destination väntar.";
   goLabel(null,last?"Till resedagboken →":"Nästa destination →");$("go").disabled=false;
+  hold(skipped?450:350);
   if(!ON)$("go").focus({preventScroll:true});
   renderLog();
- },tok);
- if(rm){G.shown=G.pts.slice();renderHeader()}
+ };
+ revealSkip=finish;
+ if(rm)finish(false);else later(2000,()=>finish(false),tok);
 }
-function plaque(w,aw,pt){
+function plaque(w,aw,pt,msg){
  const el=$("plaque"),c=G.list[G.round];
  el.innerHTML=G.solo?`<small>Etapp ${G.round+1} · +${pt[0]} poäng</small><b>${AWN[aw[0]]}</b>`:w<0?`<small>Etapp ${G.round+1}</small><b>Exakt lika nära!</b>`:`<small>Etapp ${G.round+1}</small><b>${esc(S.names[w])} var närmast!</b>`;
- el.insertAdjacentHTML("beforeend",`<span class="pans">Rätt svar: <em>${esc(c[0])}</em></span>`);
+ el.insertAdjacentHTML("beforeend",`<span class="pans">Rätt svar: <em>${esc(c[0])}</em></span>${msg&&msg.length?`<span class="pmsg">${esc(msg[0])}</span>`:""}`);
  el.style.borderColor=w<0?"#E8B85A":COLV[w];
  el.classList.remove("on");void el.offsetWidth;el.classList.add("on");
- clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("on"),MOB.matches?1600:2500);
+ clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("on"),MOB.matches?1250:2400);
 }
 // Zoomar så att båda gissningarna och rätt plats syns, i den del av kartan som inte täcks av resultatarket.
 function fitRect(){
@@ -507,21 +661,29 @@ function fitAll(dur){
 const TROPHY='<svg viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 0 1-10 0z M7 6H4a3 3 0 0 0 3 4 M17 6h3a3 3 0 0 1-3 4 M12 13v4 M8 20h8 M9.5 17h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 const BOOK='<svg class="fico" viewBox="0 0 48 48"><path d="M8 10c6-2 12-1 16 3 4-4 10-5 16-3v28c-6-2-12-1-16 3-4-4-10-5-16-3z M24 13v28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 function factFor(c){return MODE=="se"?FACTS[c[0]]:MODE=="eu"?FACTS_EU[c[0]]:c[5]}
-function buildSheet(c,d,w,aw,pt){
+function buildSheet(c,d,w,aw,pt,msg){
  const fact=factFor(c),im=MODE=="world"?WIMG[c[4]]:null;
  const win=G.solo?AWN[aw[0]]:w<0?"Exakt lika nära!":`${esc(S.names[w])} var närmast!`;
  const tallyA=G.pts[0],tallyB=G.pts[1],P=G.solo?[0]:[0,1];
  const ansSub=MODE=="world"?"Här är fotot taget":"Rätt svar";
  $("sheetin").innerHTML=`<div class="answer">${im?`<img class="athumb" src="${esc(im.src)}" alt="" onerror="this.remove()">`:""}<div><div class="eyebrow">Etapp ${G.round+1} · ${ansSub}</div><div class="aname${c[0].length>22?" xl":c[0].length>14?" l":""}">${esc(c[0])}</div></div></div>
- <div class="rhead"><div class="eyebrow">${TROPHY}Resultat</div><h2>${win}</h2></div>
- <div class="rcards${G.solo?" one":""}">${P.map(i=>`<div class="rc${w==i&&!G.solo?" win":""}" style="--pc:${COLV[i]}"><div class="rn">${esc(S.names[i])}</div><div class="rk"><span data-km="${i}">0</span> km</div><div class="rp">+${pt[i]} poäng</div>${G.solo?"":`<div class="award t${aw[i]}">${AWN[aw[i]]}</div>`}</div>`).join("")}</div>
- ${G.solo?`<div class="rtally one">Totalt <span class="a">${tallyA}</span> poäng <span class="d">av ${(G.round+1)*100}</span></div>`:`<div class="rtally" aria-label="Poängställning ${tallyA} mot ${tallyB}"><span class="a">${tallyA}</span><span class="d">–</span><span class="b">${tallyB}</span></div>`}
+ <div class="rhead"><div class="eyebrow">${TROPHY}Resultat</div><h2>${win}</h2></div>${msg&&msg.length?`<div class="rmsg">${msg.map(m=>`<span>${esc(m)}</span>`).join("")}</div>`:""}
+ <div class="rcards${G.solo?" one":""}">${P.map(i=>`<div class="rc${w==i&&!G.solo?" win":""}" style="--pc:${COLV[i]};--pct:${TXTV[i]}"><div class="rn">${esc(S.names[i])}</div><div class="rk"><span data-km="${i}">0</span> km</div><div class="rp">+${pt[i]} poäng</div>${G.solo?"":`<div class="award t${aw[i]}">${AWN[aw[i]]}</div>`}</div>`).join("")}</div>
+ ${tallyHTML()}
+  ${G.round==0&&!G.solo?`<p class="ptip">${G.dt=="classic"?"Klassisk duell: närmast vinner etappen. Flest vunna etapper vinner resan.":"Precisionsduell: 100 poäng för fullträff, färre ju längre bort. Högst totalpoäng vinner."}</p>`:G.round==0?`<p class="ptip">100 poäng för fullträff, färre ju längre bort nålen hamnar.</p>`:""}
  ${fact?`<div class="fact">${im?`<img class="fimg" src="${esc(im.src)}" alt="" onerror="this.remove()">`:BOOK}<div><b>Visste du att?</b><p>${esc(fact)}</p></div></div>`:""}`;
  const sh=$("sheet");sh.hidden=false;sh.classList.remove("open","min");setVars();
 }
-function countSheet(d,tok){
- const els=[...document.querySelectorAll("#sheetin [data-km]")];
- animate(800,u=>els.forEach(e=>{e.textContent=fmt(d[+e.dataset.km]*u)}),tok);
+function tallyHTML(){
+ const A=G.pts[0],B=G.pts[1];
+ if(G.solo)return `<div class="rtally one">Totalt <span class="a">${A}</span> poäng <span class="d">av ${(G.round+1)*100}</span></div>`;
+ if(G.dt=="classic")return `<div class="rtally" aria-label="Vunna etapper ${G.wins[0]} mot ${G.wins[1]}"><span class="a">${G.wins[0]}</span><span class="d">–</span><span class="b">${G.wins[1]}</span></div><div class="rsub">Vunna etapper · poäng ${A}–${B}</div>`;
+ return `<div class="rtally" aria-label="Poängställning ${A} mot ${B}"><span class="a">${A}</span><span class="d">–</span><span class="b">${B}</span></div>`;
+}
+// d är färdigformaterade avstånd (med extra decimaler när det behövs); räkneverket landar exakt på dem.
+function countSheet(ds,tok){
+ const els=[...document.querySelectorAll("#sheetin [data-km]")],raw=G.hist[G.hist.length-1].d;
+ animate(700,u=>els.forEach(e=>{const i=+e.dataset.km;e.textContent=u<1?fmt(raw[i]*u):ds[i]}),tok);
 }
 function openSheet(){const sh=$("sheet");sh.hidden=false;void sh.offsetWidth;sh.classList.add("open");sh.classList.remove("min");sh.scrollTop=0}
 function closeSheet(){const sh=$("sheet");sh.classList.remove("open","min");if(!MOB.matches)sh.hidden=true;else setTimeout(()=>{if(!sh.classList.contains("open"))sh.hidden=true},500)}
@@ -552,24 +714,54 @@ function tick(){
 // ---------- Poängtavla, etapper och logg ----------
 function renderHeader(bump){
  if(!G)return;
- for(const i of [0,1]){$("pn"+i).textContent=S.names[i];$("pv"+i).textContent=G.shown[i]}
+ const unit=G.dt=="classic"?"etapper":"poäng";
+ for(const i of [0,1]){$("pn"+i).innerHTML=`<span>${esc(S.names[i])}</span>`;$("pv"+i).textContent=G.shown[i];$("pv"+i).setAttribute("aria-label",`${S.names[i]}: ${G.shown[i]} ${unit}`);$("pu"+i).textContent=unit}
  for(const i of bump==="all"?(G.solo?[0]:[0,1]):[bump])if(i===0||i===1){const el=$("pv"+i);el.classList.remove("bump");void el.offsetWidth;el.classList.add("bump")}
  const n=G.list.length;
  $("stg").textContent=`Etapp ${Math.min(G.round+1,n)} av ${n}`;
  $("trip").textContent=`${MAPNAME[G.map]} · ${TRIP[n]||n+" etapper"}`;
- $("dots").innerHTML=G.list.map((_,i)=>{const h=G.hist[i];const done=h&&(i<G.round||(i==G.round&&revealDone));return `<i class="${done?(G.solo?(h.aw[0]<=2?"w0":"wt"):h.w<0?"wt":"w"+h.w):i==G.round?"now":""}"></i>`}).join("");
+ // Avslutade etapper är knappar som visar etappens resultat.
+ $("dots").innerHTML=G.list.map((_,i)=>{const h=G.hist[i];const done=h&&(i<G.round||(i==G.round&&revealDone));const cls=done?(G.solo?(h.aw[0]<=2?"w0":"wt"):h.w<0?"wt":"w"+h.w):i==G.round?"now":"";
+  return done?`<button type="button" data-leg="${i}" aria-label="Etapp ${i+1}: ${esc(h.city)}. Visa resultatet."><i class="${cls}"></i></button>`:`<i class="${cls}" aria-hidden="true"></i>`}).join("");
 }
 function renderLog(){
  if(!G)return;
  const H2=G.hist.slice(0,phase=="reveal"&&!revealDone?G.hist.length-1:G.hist.length);
- $("log").innerHTML=H2.length?`<h4>Resan hittills</h4><ol>${H2.map((h,n)=>`<li><span class="no">${n+1}</span><span>${esc(h.city)}</span>${h.d.map((x,i)=>`<span class="k${h.w==i?" w"+i:""}">${fmt(x)} km</span>`).join("")}</li>`).join("")}</ol>`:"";
+ $("log").innerHTML=H2.length?`<h4>Resan hittills</h4><ol>${H2.map((h,n)=>`<li class="lk" data-leg="${n}"><span class="no">${n+1}</span><span><button type="button" data-leg="${n}" aria-label="Etapp ${n+1}: ${esc(h.city)}. Visa resultatet.">${esc(h.city)}</button></span>${h.ds.map((x,i)=>`<span class="k${h.w==i?" w"+i:""}">${x} km</span>`).join("")}</li>`).join("")}</ol>`:"";
 }
+
+// Tidigare etapper: en liten dialog med resultatet, öppnas från progressprickarna eller loggen.
+let legFrom=null;
+function openLeg(k){
+ if(!G||!G.hist[k])return;
+ const h=G.hist[k],P=G.solo?[0]:[0,1],pop=$("legpop");
+ if(pop.hidden)legFrom=document.activeElement;
+ const res=G.solo?AWN[h.aw[0]]:h.w<0?"Exakt lika nära":`${S.names[h.w]} var närmast`;
+ $("lpin").innerHTML=`<button type="button" class="lpx" id="lpx" aria-label="Stäng">✕</button>
+  <div class="eyebrow">Etapp ${k+1} av ${G.list.length} · ${esc(res)}</div>
+  <h2 id="lpt">${esc(h.city)}</h2>
+  ${P.map(i=>`<div class="lpr"><b style="color:${TXTV[i]}">${esc(S.names[i])}</b><span>${h.ds[i]} km</span><em>+${h.p[i]} p</em></div>`).join("")}
+  ${h.msg&&h.msg.length?`<p class="lpm">${h.msg.map(esc).join(" · ")}</p>`:""}
+  <div class="lpnav"><button type="button" class="ghost" id="lpprev" ${k==0?"disabled":""}>← Föregående</button><button type="button" class="ghost" id="lpnext" ${k>=doneLegs()-1?"disabled":""}>Nästa →</button></div>`;
+ pop.hidden=false;
+ $("lpx").onclick=closeLeg;
+ $("lpprev").onclick=()=>openLeg(k-1);$("lpnext").onclick=()=>openLeg(k+1);
+ ($("lpx")).focus({preventScroll:true});
+}
+const doneLegs=()=>G?G.hist.length-(phase=="reveal"&&!revealDone?1:0):0;
+function closeLeg(){const pop=$("legpop");if(pop.hidden)return;pop.hidden=true;if(legFrom&&legFrom.isConnected)legFrom.focus({preventScroll:true});else $("go").focus({preventScroll:true});legFrom=null}
+$("legpop").addEventListener("click",e=>{if(e.target.id=="legpop")closeLeg()});
+$("legpop").addEventListener("keydown",e=>{
+ if(e.key=="Escape"){e.preventDefault();e.stopPropagation();closeLeg();return}
+ if(e.key=="Tab"){const f=[...$("legpop").querySelectorAll("button:not([disabled])")];if(!f.length)return;const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}}
+});
+for(const id of ["dots","log"])$(id).addEventListener("click",e=>{const b=e.target.closest("[data-leg]");if(!b)return;const k=+b.dataset.leg;if(k<doneLegs()){sfx.ui();openLeg(k)}});
 
 // ---------- Resedagboken ----------
 function end(){
- phase="end";FX++;closeSheet();document.body.classList.remove("revealed");
+ phase="end";FX++;closeSheet();closeLeg();document.body.classList.remove("revealed");
  const n=G.hist.length,solo=G.solo,P=solo?[0]:[0,1];
- const w=solo?0:G.pts[0]>G.pts[1]?0:G.pts[1]>G.pts[0]?1:-1;
+ const w=solo?0:winnerOf();
  const st=P.map(i=>{
   const ds=G.hist.map(h=>h.d[i]);const bi=ds.indexOf(Math.min(...ds)),wi=ds.indexOf(Math.max(...ds));
   const bestAw=Math.min(...G.hist.map(h=>h.aw[i]));const cnt=G.hist.filter(h=>h.aw[i]==bestAw).length;
@@ -590,13 +782,13 @@ function end(){
   <div class="sub">${RESA[G.map]} · ${n} destinationer · ${LVN[G.level]||""}</div>
   <div class="fine rec${rec.isNew?" new":""}">${rec.isNew?(rec.prev?`Nytt personligt rekord! Förra rekordet var ${rec.prev} poäng.`:"Ditt första rekord på den här resan!"):`Ditt rekord på den här resan: ${rec.prev} poäng`}</div>`
   :`<h2>${w<0?"Helt jämnt!":esc(S.names[w])+" vinner!"}</h2>
-  <div class="sub">${RESA[G.map]} · ${n} destinationer · ${LVN[G.level]||""}</div>`;
+  <div class="sub">${DTN[G.dt]} · ${RESA[G.map]} · ${n} destinationer · ${LVN[G.level]||""}</div>${G.dt=="classic"&&w>=0&&G.wins[0]==G.wins[1]?`<div class="fine rec">Lika många vunna etapper – poängen avgjorde.</div>`:""}`;
  $("diary").innerHTML=`<div class="dhead">
   <div class="kicker">Resedagboken</div><div class="fine" style="letter-spacing:.2em;text-transform:uppercase;font:600 12px var(--cond);margin-top:6px">Expeditionen är avslutad</div>
   ${medalSVG(w)}
   ${head}
  </div>
- <div class="dscore${solo?" one":""}">${P.map(i=>`<div style="--pc:${COLV[i]}"><div class="n">${esc(S.names[i])}</div><div class="v">${G.pts[i]}</div><div class="l">${solo?`poäng av ${max} möjliga`:`poäng · ${G.wins[i]} ${G.wins[i]==1?"vunnen etapp":"vunna etapper"}`}</div></div>`).join("")}</div>
+ <div class="dscore${solo?" one":""}">${P.map(i=>`<div style="--pc:${COLV[i]}"><div class="n">${esc(S.names[i])}</div><div class="v">${G.dt=="classic"?G.wins[i]:G.pts[i]}</div><div class="l">${solo?`poäng av ${max} möjliga`:G.dt=="classic"?`${G.wins[i]==1?"vunnen etapp":"vunna etapper"} · ${G.pts[i]} poäng`:`poäng · ${G.wins[i]} ${G.wins[i]==1?"vunnen etapp":"vunna etapper"}`}</div></div>`).join("")}</div>
  <div class="dsec"><h3>Resan i siffror</h3>
   ${stat("Totalt avstånd från rätt svar",s=>fmt(s.tot)+" km")}
   ${stat("Genomsnittligt fel",s=>fmt(s.avg)+" km")}
@@ -605,7 +797,7 @@ function end(){
   ${stat("Finaste utmärkelse",s=>`${s.awc}×<small>${AWN[s.aw]}</small>`)}
  </div>
  <div class="dsec"><h3>Resrutten</h3><svg class="routemap" id="routemap" role="img" aria-label="Karta över resans destinationer"></svg></div>
- <div class="dsec"><h3>Etapp för etapp</h3><ul class="legs${solo?" one":""}"><li class="hd"><span></span><span>Destination</span>${P.map(i=>`<span class="k">${esc(S.names[i])}</span>`).join("")}</li>${G.hist.map((h,k)=>`<li><span class="no">${k+1}</span><span class="nm">${esc(h.city)}<small>${solo?AWN[h.aw[0]]:h.w>=0?AWN[h.aw[h.w]]:"Exakt lika nära"}</small></span>${h.d.map((x,i)=>`<span class="k${h.w==i&&!solo?" w"+i:""}">${fmt(x)} km<small>+${h.p[i]} p</small></span>`).join("")}</li>`).join("")}</ul></div>
+ <div class="dsec"><h3>Etapp för etapp</h3><ul class="legs${solo?" one":""}"><li class="hd"><span></span><span>Destination</span>${P.map(i=>`<span class="k">${esc(S.names[i])}</span>`).join("")}</li>${G.hist.map((h,k)=>`<li><span class="no">${k+1}</span><span class="nm">${esc(h.city)}<small>${solo?AWN[h.aw[0]]:h.w>=0?AWN[h.aw[h.w]]:"Exakt lika nära"}</small></span>${h.d.map((x,i)=>`<span class="k${h.w==i&&!solo?" w"+i:""}">${h.ds[i]} km<small>+${h.p[i]} p</small></span>`).join("")}</li>`).join("")}</ul></div>
  <div class="dact"><button class="cta big" id="again">${solo?"Spela igen":"Revansch!"}</button><div class="row2"><button class="ghost" id="newexp">Ny expedition</button><button class="ghost" id="share"><svg><use href="#i-share"/></svg>Dela resultatet</button></div></div>`;
  drawRoute();
  screen("end");$("end").scrollTop=0;
@@ -664,8 +856,8 @@ async function shareCard(w,st,rec){
   x.font="600 44px 'Barlow Condensed', sans-serif";x.fillText(`POÄNG AV ${n*100} MÖJLIGA`,540,950);
   x.fillStyle="#a9b9b4";x.font="500 32px Barlow, sans-serif";x.fillText(`${fmt(st[0].avg)} km i snitt · bästa ${fmt(st[0].best)} km (${st[0].bestC})`.slice(0,60),540,1010);
  }else{
- [0,1].forEach(i=>{const X=i?760:320;x.fillStyle=COLV[i];x.font="700 40px 'Barlow Condensed', sans-serif";x.fillText(S.names[i].toUpperCase(),X,710);x.font="700 170px 'Barlow Condensed', sans-serif";x.fillText(String(G.pts[i]),X,870);
-  x.font="600 40px 'Barlow Condensed', sans-serif";x.fillText(`poäng · ${st[i].wins} etapper`,X,950);x.fillStyle="#a9b9b4";x.font="500 30px Barlow, sans-serif";x.fillText(`${fmt(st[i].avg)} km i snitt`,X,1000)});
+ [0,1].forEach(i=>{const X=i?760:320;x.fillStyle=COLV[i];x.font="700 40px 'Barlow Condensed', sans-serif";x.fillText(S.names[i].toUpperCase(),X,710);x.font="700 170px 'Barlow Condensed', sans-serif";x.fillText(String(G.dt=="classic"?st[i].wins:G.pts[i]),X,870);
+  x.font="600 40px 'Barlow Condensed', sans-serif";x.fillText(G.dt=="classic"?`etapper · ${G.pts[i]} poäng`:`poäng · ${st[i].wins} etapper`,X,950);x.fillStyle="#a9b9b4";x.font="500 30px Barlow, sans-serif";x.fillText(`${fmt(st[i].avg)} km i snitt`,X,1000)});
  x.fillStyle="#a9b9b4";x.font="700 100px 'Barlow Condensed', sans-serif";x.fillText("–",540,860);
  }
  x.fillStyle="rgba(244,235,216,.18)";x.fillRect(140,1080,800,2);
@@ -683,11 +875,13 @@ async function shareCard(w,st,rec){
 // ---------- Onlinespel (samma protokoll som originalet, egen namnrymd) ----------
 function makeCfg(){
  const L=LIST(S.map);
- const ids=shuffle(pool(S.level,S.map).slice()).slice(0,S.rounds).map(c=>L.indexOf(c));
- return {id:Math.floor(Math.random()*1e9),map:S.map,lv:S.level,ids};
+ const ids=pickList(S.level,S.map,false,S.rounds).map(c=>L.indexOf(c));
+ return {id:Math.floor(Math.random()*1e9),map:S.map,lv:S.level,dt:S.dt,ids};
 }
 function validCfg(c){
  if(!c||typeof c!="object"||!["se","eu","world"].includes(c.map)||!Number.isInteger(c.id)||!Array.isArray(c.ids)||!c.ids.length||c.ids.length>15)return null;
+ if(c.dt!==undefined&&!["precision","classic"].includes(c.dt))return null;
+ if(c.lv!==undefined&&![1,2,3].includes(c.lv))return null;
  const L=LIST(c.map);
  return c.ids.every(i=>Number.isInteger(i)&&i>=0&&i<L.length)?c:null;
 }
@@ -703,31 +897,48 @@ function connectOne(url,extra){
  });
 }
 const fresh=d=>d&&typeof d=="object"&&!Array.isArray(d)&&Math.abs(Date.now()-(+d.t||0))<1800000;
-function peerRoom(host,code){
+// Tar emot ett rumsmeddelande bara om det är ett litet JSON-objekt (skydd mot skräp och för stora meddelanden).
+const MAXMSG=4096;
+function parseMsg(buf){
+ if(!buf||!buf.length||buf.length>MAXMSG)return null;
+ try{const d=JSON.parse(buf.toString());return d&&typeof d=="object"&&!Array.isArray(d)?d:null}catch(e){return null}
+}
+// Serverordning: värden tar första server som svarar. Gästen letar efter värden på varje server i tur och ordning,
+// och börjar med den server som står i inbjudningslänken (&s=), så att reservservrar fungerar för båda.
+let INV_S=-1;
+function peerRoom(host,code,onTry){
  return new Promise(async(res,rej)=>{
   if(!window.mqtt||typeof mqtt.connect!="function"){rej({code:"mqtt-saknas"});return}
   const mine=BASE+code+"/"+(host?"host":"guest"),theirs=BASE+code+"/"+(host?"guest":"host");
-  let cl=null;
-  for(const url of MQTT_URLS){try{cl=await connectOne(url);break}catch(e){}}
-  if(!cl){rej({code:"ingen-server"});return}
-  const look=(topic,ms)=>new Promise(r=>{
+  const will={topic:mine,payload:"",retain:true,qos:1};
+  let order=MQTT_URLS.map((_,i)=>i);
+  if(!host&&INV_S>=0&&INV_S<order.length)order=[INV_S,...order.filter(i=>i!==INV_S)];
+  let cl=null,bi=-1,other=null,reached=false;
+  const look=(c,topic,ms)=>new Promise(r=>{
    let done=false;
-   const fin=d=>{if(done)return;done=true;clearTimeout(to);cl.removeListener("message",h);cl.unsubscribe(topic);r(d)};
-   const h=(tp,buf)=>{if(tp===topic&&buf.length){try{const d=JSON.parse(buf.toString());if(fresh(d))fin(d)}catch(e){}}};
+   const fin=d=>{if(done)return;done=true;clearTimeout(to);c.removeListener("message",h);try{c.unsubscribe(topic)}catch(e){}r(d)};
+   const h=(tp,buf)=>{if(tp===topic){const d=parseMsg(buf);if(fresh(d))fin(d)}};
    const to=setTimeout(()=>fin(null),ms);
-   cl.on("message",h);cl.subscribe(topic,{qos:1});
+   c.on("message",h);c.subscribe(topic,{qos:1});
   });
-  const other=await look(host?mine:theirs,host?1500:5000);
-  if(host&&other){cl.end(true);rej({code:"unavailable-id"});return}
-  if(!host&&!other){cl.end(true);rej({code:"peer-unavailable"});return}
-  if(!host){const g2=await look(mine,1200);if(g2){cl.end(true);rej({code:"full"});return}}
+  for(const i of order){
+   let c;try{c=await connectOne(MQTT_URLS[i],{will})}catch(e){continue}
+   reached=true;onTry&&onTry(i);
+   const o=await look(c,host?mine:theirs,host?1500:4500);
+   if(host){if(o){c.end(true);rej({code:"unavailable-id"});return}cl=c;bi=i;break}
+   if(o){cl=c;bi=i;other=o;break}
+   c.end(true);
+  }
+  if(!cl){rej({code:reached?"peer-unavailable":"ingen-server"});return}
+  if(!host){const g2=await look(cl,mine,1200);if(g2){cl.end(true);rej({code:"full"});return}}
   let me={},opp=null,hs=[],conn=true,ch=[];
   const fire=()=>setTimeout(()=>hs.forEach(h=>h()),0);
   const pub=()=>{me.t=Date.now();cl.publish(mine,JSON.stringify(me),{retain:true,qos:1})};
   cl.on("message",(tp,buf)=>{
    if(tp!==theirs)return;
    if(!buf.length){opp=null;fire();return}
-   try{const d=JSON.parse(buf.toString());opp=fresh(d)?d:null}catch(e){}
+   const d=parseMsg(buf);if(!d)return;
+   opp=fresh(d)?d:null;
    fire();
   });
   cl.subscribe(theirs,{qos:1});
@@ -735,14 +946,16 @@ function peerRoom(host,code){
   cl.on("offline",()=>{conn=false;ch.forEach(h=>h(false))});
   const hb=setInterval(()=>{if(cl.connected)pub()},15000);
   const vis=()=>{if(document.visibilityState=="visible"){if(!cl.connected)try{cl.reconnect()}catch(e){}else{pub();cl.unsubscribe(theirs,()=>cl.subscribe(theirs,{qos:1}))}}};
-  document.addEventListener("visibilitychange",vis);
+  const onl=()=>{if(!cl.connected)try{cl.reconnect()}catch(e){}};
+  document.addEventListener("visibilitychange",vis);addEventListener("online",onl);
   res({
    presence:async p=>{me={...me};for(const k in p){if(p[k]===null)delete me[k];else me[k]=p[k]}pub();fire()},
    peers:()=>[{sameTab:true,presence:me},...(opp?[{sameTab:false,presence:opp}]:[])],
    onPeers:h=>{hs.push(h);fire();return()=>{hs=hs.filter(x=>x!=h)}},
    connected:()=>cl.connected,
    onConnection:h=>{ch.push(h);return()=>{ch=ch.filter(x=>x!=h)}},
-   leave:()=>{clearInterval(hb);document.removeEventListener("visibilitychange",vis);try{cl.publish(mine,"",{retain:true,qos:1},()=>cl.end())}catch(e){}}
+   bi,
+   leave:()=>{clearInterval(hb);document.removeEventListener("visibilitychange",vis);removeEventListener("online",onl);try{cl.publish(mine,"",{retain:true,qos:1},()=>cl.end())}catch(e){}}
   });
  });
 }
@@ -756,13 +969,14 @@ const PZ={cl:null,uid:Math.random().toString(36).slice(2,12),seen:new Map(),last
 function pzOpen(o){
  if(!o||typeof o!="object")return null;
  const name=clean(o.name);
- if(!/^\d{4}$/.test(String(o.code))||!name||!["se","eu","world"].includes(o.map)||![1,2,3].includes(o.lv)||![5,10,15].includes(o.n))return null;
- return {code:String(o.code),name,map:o.map,lv:o.lv,n:o.n};
+ if(!/^\d{4}$/.test(String(o.code))||!name||!["se","eu","world"].includes(o.map)||![1,2,3].includes(o.lv)||!(Number.isInteger(o.n)&&o.n>=1&&o.n<=15))return null;
+ const sv=Number.isInteger(o.s)&&o.s>=0&&o.s<MQTT_URLS.length?o.s:0;
+ return {code:String(o.code),name,map:o.map,lv:o.lv,n:o.n,s:sv};
 }
 function pzMine(){
  const st=G&&["handoff","guess","wait","reveal","waitnext"].includes(phase)?"play":"menu";
  let open=null;
- if(ON&&ON.host&&ON.pub&&ON.cfg&&!ON.cfgId&&phase=="lobby"&&!oppPeer())open={code:ON.code,name:ON.name,map:ON.cfg.map,lv:ON.cfg.lv,n:ON.cfg.ids.length};
+ if(ON&&ON.host&&ON.pub&&ON.cfg&&!ON.cfgId&&phase=="lobby"&&!oppPeer())open={code:ON.code,name:ON.name,map:ON.cfg.map,lv:ON.cfg.lv,n:ON.cfg.ids.length,s:Math.max(0,ON.nr.bi|0)};
  return {st,open};
 }
 function pzPub(force){
@@ -785,7 +999,7 @@ function pzRender(){
  const seenCodes=new Set();
  const list=open.sort((x,y)=>y.t-x.t).filter(o=>!seenCodes.has(o.code)&&seenCodes.add(o.code)).slice(0,6);
  const cnt=`<i aria-hidden="true"></i><b>${n}</b> inne${playing?` · ${playing} spelar`:""}`;
- const html=list.length?list.map(o=>`<li><span class="who">${esc(o.name)}<span class="rt">${esc(routeText(o.map,o.lv,o.n))}</span></span><button type="button" class="hop" data-code="${o.code}" aria-label="Hoppa på ${esc(o.name)}s resa">Hoppa på</button></li>`).join(""):
+ const html=list.length?list.map(o=>`<li><span class="who">${esc(o.name)}<span class="rt">${esc(routeText(o.map,o.lv,o.n))}</span></span><button type="button" class="hop" data-code="${o.code}" data-s="${o.s}" aria-label="Hoppa på ${esc(o.name)}s resa">Hoppa på</button></li>`).join(""):
   `<li class="empty">Inga öppna resor just nu. Starta en onlineresa så syns den här för andra.</li>`;
  for(const [ne,le] of [["pzn","pzl"],["pzn2","pzl2"]]){
   if($(ne).dataset.h!==cnt){$(ne).dataset.h=cnt;$(ne).innerHTML=cnt}
@@ -799,7 +1013,7 @@ function pzHop(code){
  if(clean($("jn").value))goOnline(false,code);
  else{$("joinst").textContent="Skriv ditt namn och tryck på Gå ombord.";setTimeout(()=>$("jn").focus(),60)}
 }
-for(const id of ["pzl","pzl2"])$(id).addEventListener("click",e=>{const b=e.target.closest("button.hop");if(b)pzHop(b.dataset.code)});
+for(const id of ["pzl","pzl2"])$(id).addEventListener("click",e=>{const b=e.target.closest("button.hop");if(b){INV_S=+b.dataset.s||0;pzHop(b.dataset.code)}});
 async function plazaStart(){
  if(!window.mqtt||typeof mqtt.connect!="function")return;
  const will={topic:HERE+PZ.uid,payload:"",retain:true,qos:0};
@@ -810,8 +1024,8 @@ async function plazaStart(){
   const id=tp.slice(HERE.length);
   if(id===PZ.uid||!/^[a-z0-9]{4,16}$/.test(id))return;
   if(!buf.length){PZ.seen.delete(id);pzRender();return}
-  let d;try{d=JSON.parse(buf.toString())}catch(e){return}
-  if(!d||typeof d!="object"||Array.isArray(d)||!["menu","play"].includes(d.st))return;
+  const d=parseMsg(buf);
+  if(!d||!["menu","play"].includes(d.st))return;
   // Behållna poster måste vara färska; nya meddelanden räknas från när de kom fram (tål felställda klockor).
   if(pk&&pk.retain&&Math.abs(Date.now()-(+d.t||0))>PZ_TTL)return;
   if(PZ.seen.size>2000&&!PZ.seen.has(id))return;
@@ -825,6 +1039,7 @@ async function plazaStart(){
  setInterval(()=>{pzPub(true);pzRender()},20000);
  setInterval(pzRender,5000);
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="visible"){if(!cl.connected){try{cl.reconnect()}catch(e){}}else pzPub(true)}});
+ addEventListener("online",()=>{if(!cl.connected)try{cl.reconnect()}catch(e){}});
  addEventListener("pagehide",()=>{try{cl.publish(HERE+PZ.uid,"",{retain:true,qos:0})}catch(e){}});
 }
 let joining=false;
@@ -840,7 +1055,7 @@ async function goOnline2(host,code){
   await leaveOnline();
   let nr;
   for(let i=0;;i++){
-   try{nr=await peerRoom(host,code);break}
+   try{nr=await peerRoom(host,code,i2=>{if(!host&&i2!==(INV_S>=0?INV_S:0))st.textContent="Söker avgången på reservservern …"});break}
    catch(e){if(host&&e.code=="unavailable-id"&&i<4){code=String(1000+Math.floor(Math.random()*9000));continue}throw e}
   }
   const name=clean(host?$("n1").value:$("jn").value)||(host?"Kapten":"Medresenär");
@@ -870,14 +1085,14 @@ function showLobby(){
  const o=oppPeer(),op=o&&o.presence;
  flap($("lcode"),ON.code);
  const cfg=ON.host?ON.cfg:validCfg(op&&op.cfg);
- $("lroute").textContent=cfg?routeText(cfg.map,cfg.lv||2,cfg.ids.length):"–";
+ $("lroute").textContent=cfg?routeText(cfg.map,cfg.lv||2,cfg.ids.length)+" · "+DTN[cfg.dt=="classic"?"classic":"precision"]:"–";
  const hostName=ON.host?ON.name:(op?clean(op.name):"–"),guestName=ON.host?(op?clean(op.name):"–"):ON.name;
  $("lhost").textContent=hostName;$("lguest").textContent=guestName;
  const ready=!!op;
  $("lguests").textContent=ready?"Ombord":"Väntar";$("lguests").className="bs "+(ready?"on":"wait");
  $("lhosts").textContent=ON.host||op?"Ombord":"Ansluter";$("lhosts").className="bs "+(ON.host||op?"on":"wait");
  $("lmsg").textContent=ready?"Klart för avgång":ON.host?LMSG[Math.floor(Date.now()/4000)%LMSG.length]:"Söker kaptenen";
- const link=location.origin+location.pathname+"?kod="+ON.code;
+ const link=location.origin+location.pathname+"?kod="+ON.code+(ON.nr.bi>0?"&s="+ON.nr.bi:"");
  $("llink").value=link;
  $("linvite").hidden=!ON.host;
  $("lshare").hidden=!navigator.share;
@@ -899,8 +1114,8 @@ function startOnline(cfg){
  S.map=cfg.map;S.level=cfg.lv||S.level;
  if(cfg.map!=MODE)setMap(cfg.map);
  const L=LIST(cfg.map);if(cfg.map=="world")prepWorld().catch(()=>{});
- G=newGame(cfg.ids.map(i=>L[i]),cfg.map,cfg.lv||2,false);
- ON.nr.presence({g:null,ready:null}).catch(()=>{});
+ G=newGame(cfg.ids.map(i=>L[i]),cfg.map,cfg.lv||2,false,cfg.dt);
+ ON.nr.presence({g:null,ready:null,im:null}).catch(()=>{});
  screen(null);
  toast(ON.host?`${opp} har gått ombord`:`Välkommen ombord, ${ON.name}`);
  newRound();
@@ -938,6 +1153,11 @@ function sync(){
  const opi=1-ON.me;
  if(op.name&&clean(op.name)!==S.names[opi]){S.names[opi]=clean(op.name);renderHeader()}
  renderOpp();
+ const im=op.im;
+ if(G&&G.q&&G.q.mode==null&&im&&im.id===ON.cfgId&&im.r===G.round){
+  G.q.opp=!!im.ok;
+  if(!im.ok)setQ("name","opp");else if(G.q.mine===true)setQ("photo");
+ }
  const gg=op.g;
  if(phase=="wait"&&gg&&gg.id===ON.cfgId&&gg.r===G.round&&isFinite(gg.la)&&isFinite(gg.lo)&&Math.abs(gg.la)<=90&&Math.abs(gg.lo)<=180){
   G.guess[opi]={i:opi,ll:[gg.la,gg.lo]};
@@ -974,7 +1194,9 @@ function screen(id){
 }
 function toast(t){const el=$("toast");el.textContent=t;el.classList.add("on");clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("on"),2600)}
 for(const b of document.querySelectorAll("[data-go]"))b.onclick=()=>{sfx.ui();phase=b.dataset.go;screen(b.dataset.go)};
-$("bStart").onclick=()=>{sfx.ui();phase="setup";screen("setup")};
+const playBtn=v=>$("segP").querySelector(`[data-v="${v}"]`);
+$("bStart").onclick=()=>{if(S.play=="solo")playBtn("local").click();else sfx.ui();phase="setup";screen("setup")};
+$("bSolo").onclick=()=>{if(S.play!="solo")playBtn("solo").click();else sfx.ui();phase="setup";screen("setup");setTimeout(()=>$("n1").focus({preventScroll:true}),60)};
 $("bJoin").onclick=()=>{sfx.ui();phase="join";screen("join");setTimeout(()=>$("code").focus(),60)};
 function radio(id,key,after){
  const el=$(id);
@@ -985,13 +1207,26 @@ function radio(id,key,after){
 }
 function modeUI(){
  const on=S.play=="online",one=on||S.play=="solo";
- $("n2w").hidden=one;$("names").classList.toggle("one",one);$("pubw").hidden=!on;
+ $("n2w").hidden=one;$("names").classList.toggle("one",one);$("pubw").hidden=!on;$("duelw").hidden=S.play=="solo";
  $("n1").previousElementSibling.textContent=one?"Ditt namn":"Spelare 1";
  $("setupst").textContent="";
+ poolUI();
 }
-function mapUI(){$("worldhint").hidden=S.map!="world";if(S.map=="eu")loadEU();if(S.map=="world"){prepWorld().catch(()=>{})}}
-radio("segP","play",modeUI);radio("segM","map",mapUI);radio("segR","rounds");radio("segL","level");
-$("pub").checked=PREF.pub!==false;$("pub").onchange=()=>{PREF.pub=$("pub").checked;savePref()};
+// Talar om i förväg när vald svårighetsgrad har för få resmål för resans längd.
+function poolUI(){
+ const el=$("poolst"),solo=S.play=="solo";
+ if(S.map=="world"&&!Object.keys(WIMG).length){el.hidden=true;return}
+ const {base,extra,total}=poolInfo(S.level,S.map,solo,S.rounds),lv=LVN[S.level]||"";
+ let t="";
+ if(!total)t="Det finns inga resmål för det här valet. Välj en annan svårighetsgrad.";
+ else if(total<S.rounds)t=`Det finns bara ${total} resmål för det här valet, så resan blir ${total} etapper.`;
+ else if(extra.length)t=`${lv} har ${base.length} resmål ${solo?"i ensamläget ":""}för ${MAPNAME[S.map]}. Resan fylls på med ${extra.length} från ${S.level==1?"Upptäckaren":"Turisten"} så att den blir ${S.rounds} etapper.`;
+ el.textContent=t;el.hidden=!t;
+}
+function mapUI(){$("worldhint").hidden=S.map!="world";if(S.map=="eu")loadEU();if(S.map=="world"){prepWorld().then(poolUI,()=>{})}poolUI()}
+radio("segP","play",modeUI);radio("segM","map",mapUI);radio("segR","rounds",poolUI);radio("segL","level",poolUI);radio("segD","dt");
+// Onlineresor är privata som standard: de syns bara i listan om värden själv kryssar i det.
+$("pub").checked=PREF.pub===true;$("pub").onchange=()=>{PREF.pub=$("pub").checked;savePref()};
 $("n1").value=S.names[0];$("n2").value=S.names[1];$("jn").value=PREF.jn||"";
 modeUI();mapUI();
 $("setupform").onsubmit=async e=>{
@@ -1021,7 +1256,7 @@ $("snd").onclick=()=>setSound(!SND.on);
 $("mSound").onclick=()=>setSound(!SND.on);
 $("menu").onclick=()=>{sfx.ui();screen("menuscr")};
 $("mResume").onclick=()=>{sfx.ui();screen(phase=="handoff"?"handoff":phase=="end"?"end":phase=="lobby"?"lobby":null)};
-$("mQuit").onclick=()=>{sfx.ui();FX++;leaveOnline();G=null;phase="home";OV={pins:[],tgt:null,prog:0,showTgt:false};drawOverlay();closeSheet();document.body.classList.remove("revealed");screen("home")};
+$("mQuit").onclick=()=>{sfx.ui();FX++;closeLeg();leaveOnline();G=null;phase="home";OV={pins:[],tgt:null,prog:0,showTgt:false};drawOverlay();closeSheet();document.body.classList.remove("revealed");screen("home")};
 document.addEventListener("keydown",e=>{
  if(e.key=="Escape"){$("lightbox").classList.remove("on");return}
  if(e.key=="Enter"&&!$("go").disabled&&(phase=="guess"||phase=="reveal")&&!document.querySelector(".screen.on")&&document.activeElement.tagName!="INPUT"&&document.activeElement.tagName!="BUTTON"){e.preventDefault();$("go").click()}
@@ -1037,7 +1272,8 @@ setSound(SND.on);
 
 // Startläge: inbjudningslänk med ?kod=1234 öppnar Anslut direkt
 setMap(S.map=="world"?"se":S.map=="eu"?"eu":"se");
-const kod=new URLSearchParams(location.search).get("kod");
+const QS=new URLSearchParams(location.search),kod=QS.get("kod");
+{const sv=+QS.get("s");if(Number.isInteger(sv)&&sv>=0&&sv<MQTT_URLS.length)INV_S=sv}
 if(kod&&/^\d{4}$/.test(kod)){$("code").value=kod;phase="join";screen("join");setTimeout(()=>$("jn").focus(),80)}
 else screen("home");
 G=null;
@@ -1047,8 +1283,7 @@ plazaStart();
 // Sverigekartan laddas direkt i bakgrunden
 (async()=>{
  try{
-  const r=await fetch(DATA+"sverige.json");if(!r.ok)throw 0;
-  const j=await r.json();
+  const j=await fetchRetry(DATA+"sverige.json",4,n=>hintMap(`Sverigekartan laddas långsamt … nytt försök ${n}`));
   SWE=j.swe;NB=j.nb;LAKES=j.lakes;BORD=j.bord;
   if(MODE=="se"){const tr=d3.zoomTransform(svg.node());setMap("se");svg.call(zoom.transform,tr)}
   setTurn();

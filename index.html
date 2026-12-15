@@ -41,9 +41,9 @@
  <header class="bar">
   <div class="brandmini"><svg class="rose"><use href="#i-rose"/></svg><span>Närmast <em>vinner</em></span></div>
   <div class="score" id="score">
-   <div class="ps p0"><span class="pn" id="pn0">Spelare 1</span><b class="pv" id="pv0">0</b><span class="ost" id="ost0"></span></div>
-   <div class="prog"><div class="stg" id="stg">Etapp 1 av 10</div><div class="dots" id="dots" aria-hidden="true"></div><div class="trip" id="trip">Sverige · Roadtrip</div></div>
-   <div class="ps p1"><span class="pn" id="pn1">Spelare 2</span><b class="pv" id="pv1">0</b><span class="ost" id="ost1"></span></div>
+   <div class="ps p0"><span class="pn" id="pn0">Spelare 1</span><b class="pv" id="pv0">0</b><span class="pu" id="pu0">poäng</span><span class="ost" id="ost0"></span></div>
+   <div class="prog"><div class="stg" id="stg">Etapp 1 av 10</div><div class="dots" id="dots" role="group" aria-label="Etapper"></div><div class="trip" id="trip">Sverige · Roadtrip</div></div>
+   <div class="ps p1"><span class="pn" id="pn1">Spelare 2</span><b class="pv" id="pv1">0</b><span class="pu" id="pu1">poäng</span><span class="ost" id="ost1"></span></div>
   </div>
   <div class="tools"><button class="icon" id="snd" aria-label="Ljud" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path class="w1" d="M15.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="w2" d="M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="mute" d="M16 9.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button><button class="icon" id="menu" aria-label="Meny"><svg><use href="#i-menu"/></svg></button></div>
  </header>
@@ -71,12 +71,13 @@
  <aside class="log" id="log"></aside>
  </div>
  <main class="stage" id="stage">
-  <svg id="map" role="application" aria-label="Karta. Klicka för att placera din nål."></svg>
+  <svg id="map" role="application" tabindex="0" aria-label="Karta. Klicka för att placera din nål. Med tangentbordet: piltangenterna flyttar kartan, plus och minus zoomar, Enter sätter nålen vid siktet i mitten." aria-describedby="maphint"></svg>
+  <div class="aim" id="aim" aria-hidden="true"></div>
   <svg id="ovl" aria-hidden="true"></svg>
   <div class="compass" aria-hidden="true"><span>N</span><svg><use href="#i-rose"/></svg></div>
   <div class="zoom"><button class="icon" id="zin" aria-label="Zooma in">+</button><button class="icon" id="zout" aria-label="Zooma ut">−</button><button class="icon" id="zreset" aria-label="Visa hela kartan"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
   <div class="scale" id="maplabel"></div>
-  <div class="maphint" id="maphint"></div>
+  <div class="maphint" id="maphint" aria-live="polite"></div>
   <canvas id="fx"></canvas>
   <div class="plaque" id="plaque" aria-live="assertive"></div>
  </main>
@@ -94,7 +95,8 @@
   </div>
   <hr>
   <p class="lead">Två spelare. En värld. Vem kommer närmast?</p>
-  <button class="cta" id="bStart">Starta en expedition <span aria-hidden="true">→</span></button>
+  <button class="cta" id="bStart">Starta en duell <span aria-hidden="true">→</span></button>
+  <button class="solob" id="bSolo"><svg aria-hidden="true"><use href="#i-pin"/></svg><span><b>Spela ensam</b><small>Slå ditt eget rekord – egna destinationer</small></span></button>
   <button class="ghost" id="bJoin">Anslut till en vän</button>
   <div class="plaza" id="plaza" hidden>
    <div class="pz-h"><span class="pz-t">Öppna resor just nu</span><span class="pz-n" id="pzn" aria-live="polite"></span></div>
@@ -114,11 +116,17 @@
    <button type="button" role="radio" data-v="local" aria-checked="true">Samma skärm</button>
    <button type="button" role="radio" data-v="online" aria-checked="false">Online</button>
   </div>
+  <div class="duel" id="duelw">
+   <div class="mode two" id="segD" role="radiogroup" aria-label="Duelltyp">
+    <button type="button" role="radio" data-v="precision" aria-checked="true">Precisionsduell<small>Högst totalpoäng vinner</small></button>
+    <button type="button" role="radio" data-v="classic" aria-checked="false">Klassisk duell<small>Flest vunna etapper vinner</small></button>
+   </div>
+  </div>
   <div class="names" id="names">
    <label class="nm p0"><span>Spelare 1</span><input id="n1" maxlength="16" autocomplete="off" enterkeyhint="next"></label>
    <label class="nm p1" id="n2w"><span>Spelare 2</span><input id="n2" maxlength="16" autocomplete="off" enterkeyhint="done"></label>
   </div>
-  <label class="pubopt" id="pubw" hidden><input type="checkbox" id="pub"><span><b>Visa resan i listan över öppna resor</b><small>Alla som har spelet öppet ser ditt namn och resmålet och kan hoppa på. Avmarkera för att bara bjuda in med kod.</small></span></label>
+  <label class="pubopt" id="pubw" hidden><input type="checkbox" id="pub"><span><b>Visa resan i listan över öppna resor</b><small>Annars är resan privat: bara den som får koden eller länken kan gå ombord. Om du kryssar i ser alla som har spelet öppet ditt namn och resmålet och kan hoppa på.</small></span></label>
   <div class="cards" id="segM" role="radiogroup" aria-label="Resmål">
    <button type="button" role="radio" class="dcard" data-v="se" aria-checked="true">
     <svg class="poster" viewBox="0 0 120 150" aria-hidden="true">
@@ -184,6 +192,18 @@
    <button type="button" role="radio" data-v="2" aria-checked="true">Upptäckaren<small>Medel</small></button>
    <button type="button" role="radio" data-v="3" aria-checked="false">Kartografen<small>Svår</small></button>
   </div>
+  <p class="fine poolst" id="poolst" aria-live="polite" hidden></p>
+  <details class="howpts" id="howpts">
+   <summary>Så räknas poängen</summary>
+   <div class="hp">
+    <p>Varje etapp ger <b>0–100 poäng</b> efter hur nära rätt plats nålen hamnar. En fullträff ger 100. Sedan sjunker poängen mjukt med avståndet, och skalan följer kartans storlek:</p>
+    <table><thead><tr><th scope="col">Resmål</th><th scope="col">50 poäng</th><th scope="col">10 poäng</th></tr></thead>
+    <tbody><tr><th scope="row">Sverige</th><td>83 km bort</td><td>276 km bort</td></tr><tr><th scope="row">Europa</th><td>243 km bort</td><td>806 km bort</td></tr><tr><th scope="row">Världen</th><td>1 040 km bort</td><td>3 450 km bort</td></tr></tbody></table>
+    <p><b>Precisionsduell:</b> den som har flest poäng efter sista etappen vinner. Varje kilometer räknas.</p>
+    <p><b>Klassisk duell:</b> den som är närmast vinner etappen. Flest vunna etapper vinner resan, och vid lika avgör poängen.</p>
+    <p><b>Ensam:</b> samla så många poäng du kan och slå ditt rekord för samma resmål, längd och svårighetsgrad.</p>
+   </div>
+  </details>
   <button type="submit" class="cta big" id="startbtn">Nu åker vi!</button>
   <p class="status" id="setupst" aria-live="polite"></p>
  </form>
@@ -265,6 +285,7 @@
  </div>
 </section>
 
+<div class="legpop" id="legpop" role="dialog" aria-modal="true" aria-labelledby="lpt" hidden><div class="lpin" id="lpin"></div></div>
 <div id="lightbox" role="dialog" aria-label="Fotot i full storlek"><img alt=""><span>Stäng ✕</span></div>
 <div id="toast" role="status"></div>
 
