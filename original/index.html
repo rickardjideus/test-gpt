@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Var ligger staden?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=Oswald:wght@500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<style>
+:root{color-scheme:dark;--bg:#071e25;--panel:#0c2d36;--ink:#f4f1e8;--mute:#9fb9bd;--line:#1f4b55;
+--sea:#0b3540;--land:#ebe5d2;--nb:#1d5260;--lake:#0b3540;--coast:#06222a;
+--gold:#ffd23f;--sig:#e8412c;--p1:#ff7a4d;--p2:#3fd8c6}
+
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow:hidden}
+h1,h2,.big{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+button{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:0;cursor:pointer;background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+input,select{font:16px Barlow,sans-serif;min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+#app{display:grid;grid-template-columns:360px minmax(0,1fr);height:100dvh}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:18px;padding:22px 22px 18px;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;font:700 15px "Barlow Condensed",sans-serif;color:var(--mute)}
+.flag{width:26px;height:17px;border-radius:2px;background:linear-gradient(#006aa7 0 0) 0 0/100% 100%;position:relative;overflow:hidden}
+.flag:before{content:"";position:absolute;left:8px;top:0;bottom:0;width:4px;background:var(--gold)}
+.flag:after{content:"";position:absolute;top:6.5px;left:0;right:0;height:4px;background:var(--gold)}
+#q .round{color:var(--mute);font-weight:600;font-size:15px}
+#q h1{font-size:clamp(38px,5vw,52px);margin-top:2px;overflow-wrap:anywhere}
+#turn{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--tc,var(--ink)) 14%,transparent);font-weight:600}
+#turn .dot{width:14px;height:14px;border-radius:50%;background:var(--tc,var(--ink));flex:none}
+#turn small{display:block;font-weight:400;color:var(--mute);font-size:14px}
+.players{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pc{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;position:relative}
+.pc .n{font-weight:600;display:flex;gap:7px;align-items:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pc .n i{width:11px;height:11px;border-radius:50%;flex:none}
+.pc .s{font:700 40px/1 "Barlow Condensed",sans-serif;margin-top:4px}
+.pc .k{font-size:13px;color:var(--mute)}
+.pc.lead{border-color:var(--gold)}
+#act{display:flex;gap:10px;flex-wrap:wrap}
+#act button{flex:1}
+#result{border-radius:12px;padding:14px;background:var(--bg);display:none}
+#result.on{display:block}
+#result h2{font-size:26px;margin-bottom:8px}
+.bar{display:grid;grid-template-columns:84px minmax(0,1fr) 70px;gap:8px;align-items:center;font-size:14px;margin:5px 0}
+.bar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar b{display:block;height:10px;border-radius:5px}
+.bar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+#hist h3{font-size:14px;color:var(--mute);margin:0 0 6px;font-weight:600}
+#hist ol{list-style:none;margin:0;padding:0;font-size:14px}
+#hist li{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px;gap:6px;padding:6px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+#hist li span:not(:first-child){text-align:right;color:var(--mute)}
+#hist li span.w{color:var(--ink);font-weight:700}
+#hist li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tip{font-size:13px;color:var(--mute);margin-top:auto}
+main{position:relative;background:var(--sea);overflow:hidden;touch-action:none}
+svg{width:100%;height:100%;display:block;cursor:crosshair}
+.nb{fill:var(--nb);stroke:var(--coast);stroke-width:.6;vector-effect:non-scaling-stroke}
+.swe{fill:var(--land);stroke:var(--coast);stroke-width:1;vector-effect:non-scaling-stroke}
+.lake{fill:var(--lake);stroke:none}
+.ocean{fill:#0e4b5e;stroke:#9fe3f0;stroke-opacity:.35;stroke-width:1.5;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 18px #4fc3d955)}
+.globe-mode #map{cursor:grab}
+.globe-mode #map:active{cursor:grabbing}
+.grat{fill:none;stroke:#fff;stroke-opacity:.08;stroke-width:1;vector-effect:non-scaling-stroke}
+.ln{stroke-width:2.5;stroke-dasharray:6 5;vector-effect:non-scaling-stroke;fill:none}
+.lbl.km{font-size:39px;stroke-width:6px}
+.bord{fill:none;stroke:#7d8f86;stroke-width:1;stroke-dasharray:4 3;vector-effect:non-scaling-stroke;pointer-events:none}
+.lbl{font:700 20px Barlow,sans-serif;paint-order:stroke;stroke:#0b2235;stroke-width:3.5px;fill:#fff;pointer-events:none}
+.zoom{position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px}
+.zoom button{width:46px;padding:0;font-size:22px;background:var(--panel);color:var(--ink);box-shadow:0 2px 10px #0004}
+.overlay{position:fixed;inset:0;display:none;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;background:color-mix(in srgb,var(--sea) 82%,#000);z-index:20;padding:20px}
+.overlay.on{display:grid}
+.card{margin:auto;background:var(--panel);border-radius:18px;padding:26px;max-width:440px;width:100%;box-shadow:0 20px 60px #0006}
+.card h2{font-size:36px;margin-bottom:6px}
+.card p{color:var(--mute);margin:0 0 18px}
+.card label{display:block;font-size:14px;font-weight:600;margin:12px 0 5px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card button{width:100%;margin-top:20px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;margin:0;background:transparent;color:var(--ink);border:1.5px solid var(--line);padding:0 8px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.final{font:700 56px/1 "Barlow Condensed",sans-serif}
+#hintmap{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#0b2235d9;color:#fff;padding:8px 14px;border-radius:20px;font-size:14px;pointer-events:none;white-space:nowrap}
+
+aside{background:var(--panel) linear-gradient(180deg,#ffffff08,transparent 220px)}
+.rails{height:10px;margin:2px 0 0;background:repeating-linear-gradient(90deg,#8aa6ab 0 3px,transparent 3px 14px) center/100% 6px no-repeat,linear-gradient(#8aa6ab,#8aa6ab) top/100% 1.5px no-repeat,linear-gradient(#8aa6ab,#8aa6ab) bottom/100% 1.5px no-repeat;opacity:.5}
+.brand{color:var(--ink);font-size:17px;letter-spacing:.01em}
+.brand .lamp{width:12px;height:12px;border-radius:50%;background:var(--sig);box-shadow:0 0 12px var(--sig)}
+#q .round{color:var(--mute)}
+.board{display:flex;gap:3px;margin-top:8px;perspective:400px}
+.board span{font:600 var(--fs,36px)/1 Oswald,"Barlow Condensed",sans-serif;text-transform:uppercase;color:#fff;background:linear-gradient(#1b1f22 0 49%,#0f1214 51%);border-radius:5px;width:1.08em;height:1.45em;display:grid;place-items:center;box-shadow:inset 0 0 0 1px #2b3236,0 2px 0 #000;position:relative}
+.board span:after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#000a}
+.board span.sp{background:transparent;box-shadow:none;width:.45em}
+.board span.f{animation:flip .5s ease-out both}
+@keyframes flip{0%{transform:rotateX(90deg);color:transparent}60%{transform:rotateX(-12deg)}100%{transform:none}}
+#turn{background:#ffffff0d;border:1px solid var(--line)}
+button{background:var(--sig);color:#fff}
+button:disabled{opacity:.4}
+.pc{background:#ffffff06}
+#result{background:#ffffff0a;border:1px solid var(--line)}
+.overlay{background:radial-gradient(circle at 50% 40%,#0c3a46e6,#041318f2)}
+.card{border:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#071e25}
+.zoom button{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+main{background:radial-gradient(ellipse at 50% 30%,#10495a,var(--sea) 70%)}
+.grat{stroke-opacity:.06}
+#factmap{position:absolute;left:50%;bottom:16px;transform:translate(-50%,12px);opacity:0;z-index:3;width:min(560px,calc(100% - 28px));background:#071e25ee;border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:12px;padding:12px 16px;color:var(--ink);font-size:15px;line-height:1.45;transition:opacity .4s,transform .4s;pointer-events:none}
+#factmap.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#factmap b{display:block;font-size:13px;color:var(--gold);font-weight:600;margin-bottom:2px}
+.drawer{display:none}
+.joinrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.joinrow button{margin:0!important;width:auto!important}
+.hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+.bigcode{font:600 64px/1 Oswald,"Barlow Condensed",sans-serif;letter-spacing:.12em;text-align:center;color:var(--gold);margin:6px 0 4px}
+[hidden]{display:none!important}
+#fx{position:absolute;inset:0;pointer-events:none;z-index:4;width:100%;height:100%}
+#banner{position:absolute;left:50%;top:18%;transform:translate(-50%,-50%) scale(.4);opacity:0;z-index:4;pointer-events:none;text-align:center;background:var(--bc,var(--gold));color:#071e25;padding:14px 26px;border-radius:16px;box-shadow:0 14px 40px #0006;font:700 clamp(28px,5vw,44px)/1.05 "Barlow Condensed",sans-serif;white-space:nowrap;max-width:92%}
+#banner small{display:block;font:700 34px/1.1 Barlow,sans-serif;opacity:.92;margin-top:4px}
+#banner.on{animation:pop 2.6s cubic-bezier(.2,1.4,.4,1) forwards}
+@keyframes pop{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}20%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-60%) scale(.96)}}
+.fact{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:15px}
+.fact b{display:block;font-size:13px;color:var(--mute);font-weight:600;margin-bottom:2px}
+#result.on{animation:rise .4s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+#photo{margin:10px 0 0;position:relative}
+#photo img{display:block;width:100%;height:auto;max-height:240px;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:#0003;cursor:zoom-in;min-height:120px}
+#photo figcaption{font-size:11px;color:var(--mute);margin-top:4px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#photo figcaption a{color:inherit}
+#photo .zh{position:absolute;right:6px;top:6px;background:#071e25cc;color:#fff;border-radius:8px;padding:2px 7px;font-size:12px;pointer-events:none}
+#photo .ph{min-height:120px;display:grid;place-items:center;border:1px dashed var(--line);border-radius:10px;color:var(--mute);font-size:14px;text-align:center;padding:10px}
+#lightbox{position:fixed;inset:0;z-index:30;background:#000e;display:none;place-items:center;padding:14px;cursor:zoom-out}
+#lightbox.on{display:grid}
+#lightbox img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px}
+#lightbox span{position:absolute;top:12px;right:16px;color:#fff;font-size:15px;background:#0008;padding:6px 12px;border-radius:16px}
+@media(max-width:820px){
+ #photo{margin-top:4px}
+ #photo img{max-height:min(19dvh,170px);min-height:80px}
+ #photo.rv img{max-height:min(11dvh,96px);min-height:0}
+ #photo.rv .zh{display:none}
+ #photo .ph{min-height:90px}
+ #photo figcaption{font-size:10px;margin-top:2px}
+}
+@media(max-width:820px){
+ body{overflow:hidden}
+ #app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh}
+ aside{display:contents}
+ .top{position:sticky;top:0;z-index:6;padding:10px 12px;background:var(--panel);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 8px;align-items:center;box-shadow:0 4px 14px #0005}
+ .top .brand,.top .rails{display:none}
+ #q{grid-column:1/-1}
+ #q .round{font-size:13px;line-height:1.2}
+ .board{margin-top:4px}
+ #turn{padding:6px 10px;gap:8px;font-size:15px;min-height:44px}
+ #turn small{display:none}
+ #act button{padding:0 14px;white-space:nowrap}
+ .bot{padding:0 12px calc(8px + env(safe-area-inset-bottom));background:var(--panel);display:flex;flex-direction:column;gap:14px;box-shadow:0 -4px 14px #0005;z-index:6}
+ .bot>:not(.drawer){display:none}
+ .bot.open{position:fixed;left:0;right:0;bottom:0;max-height:78dvh;overflow-y:auto;border-radius:16px 16px 0 0;padding-bottom:24px;z-index:8;box-shadow:0 -10px 40px #000a}
+ .bot.open>:not(.drawer):not(.tip){display:block}
+ .bot.open>#result:not(.on){display:none}
+ .bot.open>.players{display:grid!important}
+ .bot:not(.open)>#result{display:none!important}
+ .drawer{display:flex!important;justify-content:space-between;align-items:center;gap:10px;width:100%;background:transparent;color:var(--ink);padding:0 4px;min-height:52px;position:sticky;top:0;background:var(--panel);border-radius:0}
+ .drawer #drsc{display:flex;align-items:center;gap:6px;font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .drawer #drsc b{font:700 22px "Barlow Condensed",sans-serif}
+ .drawer #drsc i{width:10px;height:10px;border-radius:50%;flex:none}
+ .drawer #drlbl{color:var(--mute);font-size:14px;flex:none}
+ .tip{display:none}
+ main{order:2}.bot{order:3}
+ #banner{top:22%}
+ #factmap{font-size:14px;padding:10px 12px}
+}
+@media(min-width:821px){.top,.bot{display:flex;flex-direction:column;gap:18px}.bot{flex:1}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}#banner.on{opacity:1;transform:translate(-50%,-50%)}}
+</style>
+</head>
+<body>
+<div id="app">
+<aside>
+ <div class="top">
+  <div class="brand"><span class="lamp"></span>Var ligger staden?</div><div class="rails"></div>
+  <div id="q"><div class="round" id="roundtxt">Sträcka 1 av 10 · Nästa station</div><h1 id="city" class="board" aria-live="polite"></h1><figure id="photo" hidden></figure></div>
+  <div id="turn"><span class="dot"></span><div><span id="turntxt">–</span><small id="turnsub">Klicka på kartan för att sätta ut din nål</small></div></div>
+  <div id="act"><button id="go" disabled>Lås min gissning</button></div>
+ </div>
+ <div class="bot" id="bot">
+  <button id="drawer" class="drawer" aria-expanded="false" aria-controls="bot"><span id="drsc">Ställning</span><span id="drlbl">Visa ▲</span></button>
+  <div id="result"></div>
+  <div class="players" id="players"></div>
+  <div id="hist"></div>
+  <div class="tip">Zooma med scrollhjulet, nyp med två fingrar eller använd + och −. Dra för att flytta kartan. Klicka igen för att flytta nålen.</div>
+ </div>
+</aside>
+<main id="main">
+ <svg id="map" role="img" aria-label="Karta över Sverige"></svg>
+ <div class="zoom"><button id="zin" aria-label="Zooma in">+</button><button id="zout" aria-label="Zooma ut">−</button><button id="zreset" aria-label="Visa hela kartan" style="font-size:15px">⤢</button></div>
+ <canvas id="fx"></canvas><div id="banner"></div><div id="factmap" aria-live="polite"></div>
+ <div id="lightbox" role="dialog" aria-label="Bilden i full storlek"><img alt=""><span>Stäng ✕</span></div>
+ <div id="hintmap">Klicka där du tror att staden ligger</div>
+ <div class="overlay on" id="setup"><form class="card" id="setupform">
+  <h2>Var ligger staden?</h2>
+  <p>Kvällens resa går genom Sverige, Europa eller hela världen. Två spelare sätter en nål där de tror att platsen ligger, på samma skärm eller online. Närmast i kilometer vinner rundan.</p>
+  <label>Spelläge</label><div class="seg" id="segP"><button type="button" data-v="local" aria-pressed="true">Samma skärm</button><button type="button" data-v="online">Online, var sin skärm</button></div>
+  <div class="row" id="namerow"><div><label for="n1" id="n1l">Spelare 1</label><input id="n1" value="Spelare 1" maxlength="16"></div><div id="n2w"><label for="n2">Spelare 2</label><input id="n2" value="Spelare 2" maxlength="16"></div></div>
+  <div id="onl" hidden>
+   <label for="code">Har du fått en kod av din kompis?</label>
+   <div class="joinrow"><input id="code" inputmode="numeric" maxlength="4" placeholder="1234" autocomplete="off"><button type="button" id="joinbtn" class="ghost">Gå med</button></div>
+   <p class="hint">Annars väljer du karta, rundor och svårighet nedan och skapar ett spel. Du får en kod att ge till din kompis.</p>
+  </div>
+  <label>Karta</label><div class="seg" id="segM"><button type="button" data-v="se" aria-pressed="true">Sverige</button><button type="button" data-v="eu">Europa</button><button type="button" data-v="world">Världen i bild</button></div>
+  <p class="hint" id="worldhint" hidden>Du ser ett foto av en känd plats någonstans i världen och sätter nålen där du tror att den ligger. Bilderna hämtas från Wikipedia.</p>
+  <label>Antal rundor</label><div class="seg" id="segR"><button type="button" data-v="5">5</button><button type="button" data-v="10" aria-pressed="true">10</button><button type="button" data-v="15">15</button></div>
+  <label>Svårighet</label><div class="seg" id="segL"><button type="button" data-v="1" aria-pressed="true">Lätt</button><button type="button" data-v="2">Lagom</button><button type="button" data-v="3">Svår</button></div>
+  <button type="submit" id="startbtn">Starta spelet</button>
+  <p id="onlst" class="hint" aria-live="polite" style="text-align:center;margin:10px 0 0"></p>
+  <p id="loadst" style="margin:10px 0 0;font-size:14px;text-align:center" aria-live="polite">Laddar detaljerad karta …</p>
+ </form></div>
+ <div class="overlay" id="handoff"><div class="card">
+  <h2 id="hoTitle">Din tur</h2><p id="hoText"></p><div class="bigcode" id="hoCode" hidden></div><button id="hoGo">Jag är redo</button>
+ </div></div>
+ <div class="overlay" id="end"><div class="card" id="endcard"></div></div>
+</main>
+</div>
+<script src="https://unpkg.com/mqtt@5.16.1/dist/mqtt.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+{
+let EU=null,euLoading=false;
+let SWE=null,NB=null,LAKES=null,BORD=null;
+// [namn, lat, lon, nivå] 1 = stor stad, 2 = mellanstor, 3 = mindre ort
+const CITIES=[["Stockholm",59.329,18.069,1],["Göteborg",57.709,11.974,1],["Malmö",55.605,13.003,1],["Uppsala",59.859,17.639,1],["Västerås",59.611,16.545,1],["Örebro",59.275,15.213,1],["Linköping",58.411,15.622,1],["Helsingborg",56.046,12.694,1],["Jönköping",57.783,14.161,1],["Norrköping",58.588,16.192,1],["Lund",55.705,13.191,1],["Umeå",63.826,20.263,1],["Gävle",60.675,17.141,1],["Borås",57.721,12.940,1],["Eskilstuna",59.371,16.510,1],["Halmstad",56.674,12.857,1],["Växjö",56.879,14.806,1],["Karlstad",59.380,13.504,1],["Sundsvall",62.391,17.307,1],["Luleå",65.584,22.155,1],["Östersund",63.179,14.636,1],["Falun",60.607,15.636,1],["Kalmar",56.663,16.356,1],["Kristianstad",56.031,14.157,1],["Karlskrona",56.161,15.587,1],["Skellefteå",64.750,20.951,1],["Visby",57.634,18.295,1],["Kiruna",67.856,20.225,1],["Nyköping",58.753,17.009,1],["Trollhättan",58.284,12.289,1],
+["Södertälje",59.196,17.626,2],["Borlänge",60.485,15.437,2],["Skövde",58.391,13.846,2],["Uddevalla",58.348,11.942,2],["Varberg",57.106,12.251,2],["Örnsköldsvik",63.290,18.716,2],["Gällivare",67.134,20.658,2],["Haparanda",65.835,24.137,2],["Piteå",65.317,21.480,2],["Härnösand",62.633,17.938,2],["Hudiksvall",61.729,17.104,2],["Söderhamn",61.304,17.062,2],["Mora",61.005,14.543,2],["Åre",63.399,13.081,2],["Arvika",59.655,12.592,2],["Motala",58.537,15.036,2],["Västervik",57.758,16.637,2],["Oskarshamn",57.264,16.448,2],["Ystad",55.430,13.820,2],["Trelleborg",55.375,13.157,2],["Landskrona",55.870,12.830,2],["Ängelholm",56.243,12.862,2],["Strömstad",58.939,11.172,2],["Lidköping",58.505,13.157,2],["Kalix",65.854,23.143,2],["Lycksele",64.596,18.676,2],["Enköping",59.636,17.078,2],["Norrtälje",59.758,18.705,2],["Kungsbacka",57.487,12.076,2],["Alingsås",57.930,12.533,2],["Vänersborg",58.380,12.323,2],["Sandviken",60.617,16.776,2],["Karlshamn",56.171,14.863,2],["Hässleholm",56.159,13.766,2],["Värnamo",57.186,14.040,2],["Boden",65.825,21.689,2],["Katrineholm",58.996,16.207,2],["Mariestad",58.710,13.823,2],["Sala",59.920,16.606,2],["Ludvika",60.149,15.188,2],["Falkenberg",56.905,12.491,2],["Kramfors",62.931,17.783,2],["Strängnäs",59.377,17.031,2],["Bollnäs",61.348,16.394,2],["Mjölby",58.325,15.131,2],
+["Jokkmokk",66.607,19.823,3],["Arjeplog",66.051,17.886,3],["Storuman",65.096,17.110,3],["Vilhelmina",64.624,16.656,3],["Sveg",62.034,14.358,3],["Hemavan",65.816,15.096,3],["Ljusdal",61.829,16.087,3],["Sigtuna",59.617,17.723,3],["Köping",59.514,15.993,3],["Ronneby",56.209,15.276,3],["Simrishamn",55.557,14.350,3],["Höganäs",56.200,12.557,3],["Ljungby",56.833,13.941,3],["Tranås",58.037,14.978,3],["Vimmerby",57.666,15.855,3],["Eksjö",57.667,14.972,3],["Sollefteå",63.167,17.267,3],["Övertorneå",66.390,23.650,3],["Pajala",67.213,23.367,3],["Abisko",68.349,18.831,3],["Torsby",60.136,13.000,3],["Filipstad",59.712,14.168,3],["Hallsberg",59.066,15.110,3],["Fagersta",60.004,15.794,3],["Tierp",60.343,17.516,3],["Östhammar",60.259,18.373,3],["Borgholm",56.879,16.656,3],["Älmhult",56.551,14.137,3],["Vetlanda",57.428,15.079,3],["Nässjö",57.653,14.697,3],["Ulricehamn",57.792,13.414,3],["Lysekil",58.275,11.435,3],["Gnosjö",57.358,13.735,3],["Söderköping",58.480,16.324,3],["Avesta",60.145,16.168,3],["Hedemora",60.278,15.988,3],["Rättvik",60.886,15.118,3],["Leksand",60.731,14.997,3],["Malung",60.686,13.714,3],["Idre",61.858,12.718,3],["Funäsdalen",62.545,12.548,3],["Strömsund",63.853,15.555,3],["Åsele",64.161,17.354,3],["Sorsele",65.535,17.534,3],["Arvidsjaur",65.592,19.180,3],["Älvsbyn",65.677,21.000,3],["Överkalix",66.327,22.844,3],["Nordmaling",63.569,19.502,3],["Edsbyn",61.377,15.816,3],["Sälen",61.160,13.265,3]];
+
+const FACTS={"Stockholm":"Byggd på 14 öar där Mälaren möter Saltsjön. Gamla stan har anor från 1200-talet.","Göteborg":"Grundades 1621 av Gustav II Adolf och har Nordens största hamn.","Malmö":"Öresundsbron till Köpenhamn öppnade år 2000. Turning Torso, 190 meter högt, ritades av Santiago Calatrava.","Uppsala":"Uppsala universitet grundades 1477 och är Nordens äldsta. Carl von Linné verkade här.","Västerås":"ASEA, i dag ABB, har haft en tung bas här sedan 1890-talet. Staden kallas också gurkstaden.","Örebro":"Örebro slott, med rötter i 1200-talet, ligger på en ö mitt i Svartån.","Linköping":"Saab bygger stridsflygplanet Gripen här, och domkyrkan är en av Sveriges största.","Helsingborg":"Bara fyra kilometer över Öresund till Helsingör, Sundets smalaste punkt. Tornet Kärnan är från 1300-talet.","Jönköping":"Säkerhetständstickan industrialiserades här på 1840-talet. Staden ligger vid Vätterns södra spets.","Norrköping":"Kallades Sveriges Manchester för sin textilindustri. Industrilandskapet vid Motala ström finns kvar.","Lund":"Grundades runt år 990. Tetra Paks förpackning uppfanns här och universitetet startade 1666.","Umeå":"Kallas björkarnas stad och var Europas kulturhuvudstad 2014.","Gävle":"Gävlebocken har ställts upp varje advent sedan 1966, och har brunnit ner många gånger.","Borås":"Sveriges textilstad, med Textilhögskolan och Textilmuseet.","Eskilstuna":"Känd för smide och stålindustri sedan 1600-talet. Parken Zoo ligger här.","Halmstad":"Tylösand är en av västkustens kändaste stränder, och Per Gessle i Roxette kommer härifrån.","Växjö":"Utvandrarnas hus berättar om de över en miljon svenskar som emigrerade till Amerika.","Karlstad":"Kallas Solstaden och ligger på Klarälvens delta där älven rinner ut i Vänern.","Sundsvall":"Brann ner 1888 och byggdes upp i sten. Därför kallas centrum Stenstaden.","Luleå":"Gammelstads kyrkstad, med över 400 kyrkstugor, är ett av Unescos världsarv.","Östersund":"Ligger vid Storsjön, där Storsjöodjuret sägs simma.","Falun":"Falu gruva är världsarv, och slaggen därifrån gav oss Falu rödfärg.","Kalmar":"Kalmarunionen mellan Sverige, Norge och Danmark bildades här 1397.","Kristianstad":"Grundades 1614 av danske kungen Kristian IV. Här finns Sveriges lägsta punkt, drygt två meter under havet.","Karlskrona":"Örlogsstaden byggdes för flottan på 1680-talet och är världsarv sedan 1998.","Skellefteå":"Ligger i Guldriket, med Bolidens gruvor och guldfyndigheter.","Visby":"Ringmuren är drygt tre kilometer lång. Den medeltida hansestaden är världsarv.","Kiruna":"Stadskärnan flyttas eftersom LKAB:s järnmalmsgruva, världens största underjordiska, får marken att sätta sig.","Nyköping":"Vid Nyköpings gästabud 1317 lät kung Birger fängsla sina bröder i slottet, där de svalt ihjäl.","Trollhättan":"Slussarna och fallen i Göta älv. Saab byggde sina bilar här.","Södertälje":"Scania har sitt huvudkontor och sina fabriker här.","Borlänge":"Domnarvets järnverk, i dag SSAB, har präglat staden i över hundra år.","Skövde":"Ligger vid foten av platåberget Billingen. Volvo bygger motorer här.","Uddevalla":"Gustafsberg i Uddevalla räknas som Sveriges äldsta badort, från 1774.","Varberg":"Fästningen vid havet och Grimetons radiostation, ett världsarv, ligger här.","Örnsköldsvik":"Ishockeystad som fostrat Peter Forsberg och tvillingarna Sedin.","Gällivare":"Malmbergets gruva och fjället Dundret, där man ser midnattssolen.","Haparanda":"Sitter ihop med finska Torneå. Gränsen går mitt genom stadskärnan.","Piteå":"Pite havsbad har gett staden smeknamnet Norrlands Riviera.","Härnösand":"Länsstad i Västernorrland. Murbergets friluftsmuseum ligger här.","Hudiksvall":"Glada Hudik. Hälsingegårdarna i trakten är världsarv.","Söderhamn":"Flygflottiljen F 15 låg här fram till 1998. Utsiktstornet Oscarsborg syns över staden.","Mora":"Vasaloppets mål sedan 1922 och hemstad för konstnären Anders Zorn.","Åre":"Har arrangerat alpina VM två gånger, 2007 och 2019.","Arvika":"Rackstadkolonin samlade konstnärer här kring sekelskiftet 1900.","Motala":"Baltzar von Platen, Göta kanals skapare, ligger begravd vid kanalen här.","Västervik":"Visfestivalen hålls här varje sommar, och Björn Ulvaeus växte upp i staden.","Oskarshamn":"Härifrån går färjorna till Gotland.","Ystad":"Kommissarie Wallanders stad. Skeppssättningen Ales stenar ligger några mil österut.","Trelleborg":"Sveriges sydligaste stad, med färjor till Tyskland.","Landskrona":"Citadellet från 1500-talet. Ute i Sundet ligger Ven, där Tycho Brahe hade sitt observatorium.","Ängelholm":"Ett UFO-minnesmärke står där Gösta Carlsson sade sig ha mött rymdvarelser 1946.","Strömstad":"Kosterhavet utanför blev Sveriges första marina nationalpark 2009.","Lidköping":"Rörstrands porslin tillverkades här, och Läckö slott ligger på en udde i Vänern.","Kalix":"Kalixlöjrom har skyddad ursprungsbeteckning inom EU.","Lycksele":"Lycksele djurpark visar nordiska djur som björn, varg och järv.","Enköping":"Känd för sina parker och slogan Sveriges närmaste stad.","Norrtälje":"Roslagens huvudort, med sjöstadsidyll längs Norrtäljeån.","Kungsbacka":"Tjolöholms slott i Tudorstil ligger vid kusten söder om staden.","Alingsås":"Jonas Alströmer införde potatisodlingen till Sverige härifrån på 1700-talet.","Vänersborg":"Ligger vid Vänerns sydspets. Bergen Hunneberg och Halleberg är kända för sina älgar.","Sandviken":"Sandvik grundades 1862 av Göran Fredrik Göransson för att göra stål med Bessemermetoden.","Karlshamn":"Statyn Utvandrarna med Karl-Oskar och Kristina står i hamnen.","Hässleholm":"En av södra Sveriges stora järnvägsknutar.","Värnamo":"Möbelformgivaren Bruno Mathsson kom härifrån.","Boden":"Bodens fästning byggdes kring 1900 och staden är en stor garnisonsort.","Katrineholm":"Växte upp när Västra stambanan och Södra stambanan möttes här.","Mariestad":"Har en domkyrka trots sin storlek och ligger vid Vänerns östra strand.","Sala":"Sala silvergruva var rikets viktigaste silverkälla på 1500-talet.","Ludvika":"Har tillverkat transformatorer och kraftteknik sedan ASEA:s tid.","Falkenberg":"Laxfisket i Ätran och Skrea strand är stadens kännetecken.","Kramfors":"Porten till Höga kusten, ett världsarv där landet fortfarande höjer sig efter istiden.","Strängnäs":"Gustav Vasa valdes till kung här den 6 juni 1523.","Bollnäs":"Bandystad i Hälsingland, vid Ljusnan.","Mjölby":"Järnvägsknut på Södra stambanan där Svartån flyter genom staden.","Jokkmokk":"Jokkmokks vintermarknad har hållits sedan 1605. Polcirkeln går strax söder om orten.","Arjeplog":"Bilföretag från hela världen testar bilar på de frusna sjöarna här varje vinter.","Storuman":"Ligger vid Blå vägen, E12, som går mot Norge.","Vilhelmina":"Döptes efter drottning Fredrika Dorotea Vilhelmina och har en välbevarad kyrkstad.","Sveg":"Härjedalens huvudort, med station på Inlandsbanan.","Hemavan":"Södra startpunkten för vandringsleden Kungsleden.","Ljusdal":"Ligger vid Ljusnan i norra Hälsingland.","Sigtuna":"Grundades runt år 980 och räknas som Sveriges äldsta stad.","Köping":"Gammal handelsstad vid Mälaren, i dag känd för fordonsindustri.","Ronneby":"Ronneby brunn var en populär kurort på 1800-talet.","Simrishamn":"Österlens huvudort. Kiviks marknad och kungagraven ligger strax norrut.","Höganäs":"Känd för saltglaserad keramik och kolgruvorna som gav staden dess start.","Ljungby":"Kallas Sagostaden och har ett eget sagomuseum.","Tranås":"Ligger vid sjön Sommen på Höglandet i Småland.","Vimmerby":"Astrid Lindgren föddes här 1907. Astrid Lindgrens Värld ligger i staden.","Eksjö":"En av Sveriges bäst bevarade trästäder.","Sollefteå":"Ligger vid Ångermanälven, som är en av Sveriges största älvar.","Övertorneå":"Från berget Aavasaksa ser man midnattssolen.","Pajala":"Skildras i Mikael Niemis roman Populärmusik från Vittula.","Abisko":"Nationalparken bildades 1909, och himlen här är känd för norrsken.","Torsby":"Har en skidtunnel där man åker längd året runt.","Filipstad":"Uppfinnaren John Ericsson, som byggde pansarskeppet Monitor, ligger begravd här.","Hallsberg":"Har en av Nordens största rangerbangårdar.","Fagersta":"Engelsbergs bruk, ett världsarv, ligger i kommunen.","Tierp":"Lövstabruk, ett av Upplands största vallonbruk, ligger i kommunen.","Östhammar":"Forsmarks kärnkraftverk ligger i kommunen.","Borgholm":"Slottsruinen och kungafamiljens sommarslott Solliden ligger här på Öland.","Älmhult":"IKEA grundades här av Ingvar Kamprad 1943.","Vetlanda":"Bandystad på Höglandet i Småland.","Nässjö":"Växte upp som järnvägsknut på Södra stambanan.","Ulricehamn":"Ligger vid sjön Åsunden och är känt för längdskidtävlingar.","Lysekil":"Ligger vid Gullmarsfjorden. Havets Hus visar livet i fjorden.","Gnosjö":"Gnosjöandan står för företagsamhet bland många små industrier.","Söderköping":"Göta kanal går genom staden, som är känd för sin glass.","Avesta":"Världens största dalahäst, 13 meter hög, står här.","Hedemora":"Räknas som Dalarnas äldsta stad.","Rättvik":"Långbryggan ut i Siljan är över 600 meter lång.","Leksand":"Känd för sitt midsommarfirande och ishockeylaget Leksands IF.","Malung":"Har lång tradition av skinn- och läderhantverk.","Idre":"Idre fjäll är en av de sydligaste fjällorterna i Sverige.","Funäsdalen":"Vägen över Flatruet i närheten är Sveriges högst belägna allmänna väg.","Strömsund":"Startpunkt för Vildmarksvägen över fjället mot Lappland.","Åsele":"Åsele marknad lockar stora skaror varje sommar.","Sorsele":"Ligger vid Vindelälven, en av Sveriges outbyggda älvar.","Arvidsjaur":"Lappstaden här är en samisk kyrkstad med över 80 timmerkåtor och härbren.","Älvsbyn":"Storforsen i Piteälven är en av Europas största obundna forsar.","Överkalix":"Ligger vid Kalixälven, en av de fyra stora outbyggda älvarna.","Nordmaling":"Älgens berg med älgpark ligger här, och kommunen kallar sig Sveriges älgkommun.","Edsbyn":"Bandylaget Edsbyns IF har vunnit många SM-guld.","Sälen":"Vasaloppet startar i Berga by i Sälen."};
+const EUC=[["London",51.507,-0.128,1],["Paris",48.857,2.352,1],["Berlin",52.520,13.405,1],["Madrid",40.417,-3.704,1],["Rom",41.903,12.496,1],["Oslo",59.913,10.752,1],["Köpenhamn",55.676,12.568,1],["Helsingfors",60.170,24.938,1],["Reykjavik",64.147,-21.942,1],["Amsterdam",52.370,4.895,1],["Bryssel",50.850,4.352,1],["Wien",48.208,16.373,1],["Prag",50.075,14.438,1],["Warszawa",52.230,21.012,1],["Budapest",47.498,19.040,1],["Aten",37.984,23.728,1],["Lissabon",38.722,-9.139,1],["Dublin",53.350,-6.260,1],["Moskva",55.756,37.617,1],["Kyiv",50.450,30.523,1],["Bern",46.948,7.447,1],["Tallinn",59.437,24.754,1],
+["Riga",56.949,24.106,2],["Vilnius",54.687,25.280,2],["Luxemburg",49.611,6.130,2],["Andorra la Vella",42.507,1.522,2],["Monaco",43.738,7.425,2],["Vaduz",47.141,9.521,2],["Bratislava",48.149,17.107,2],["Ljubljana",46.056,14.506,2],["Zagreb",45.815,15.982,2],["Sarajevo",43.856,18.413,2],["Belgrad",44.787,20.457,2],["Podgorica",42.441,19.263,2],["Tirana",41.328,19.818,2],["Skopje",41.998,21.425,2],["Pristina",42.663,21.165,2],["Sofia",42.698,23.322,2],["Bukarest",44.427,26.103,2],["Chișinău",47.011,28.864,2],["Minsk",53.904,27.562,2],["San Marino",43.936,12.447,2],["Valletta",35.899,14.514,2],["Nicosia",35.186,33.382,2]];
+const FACTS_EU={"London":"Nollmeridianen, längdgrad noll, går genom Greenwich i östra London.","Paris":"Eiffeltornet byggdes till världsutställningen 1889 och var tänkt att rivas efter 20 år.","Berlin":"Muren delade staden från 1961 till 1989.","Madrid":"Ligger nästan 650 meter över havet, mitt på den spanska högplatån.","Rom":"Omsluter Vatikanstaten, världens minsta självständiga land.","Oslo":"Nobels fredspris delas ut i Oslo rådhus varje år den 10 december.","Köpenhamn":"Nöjesparken Tivoli öppnade 1843 och Den lilla sjöjungfrun sattes upp 1913.","Helsingfors":"Grundades av Gustav Vasa 1550. Svenska är ett av stadens officiella språk.","Reykjavik":"Världens nordligaste huvudstad i ett självständigt land. Husen värms med jordvärme.","Amsterdam":"Kanalringen från 1600-talet är världsarv. Regeringen sitter dock i Haag.","Bryssel":"Säte för EU-kommissionen och Nato.","Wien":"Mozart, Beethoven och Haydn verkade här, och FN har ett av sina huvudkontor i staden.","Prag":"Karlsbron är från 1300-talet och det astronomiska uret från 1410.","Warszawa":"Gamla stan förstördes nästan helt under andra världskriget och byggdes upp igen. Den är i dag världsarv.","Budapest":"Buda och Pest, på var sin sida av Donau, slogs ihop till en stad 1873.","Aten":"Parthenontemplet på Akropolis byggdes på 400-talet före Kristus.","Lissabon":"En jordbävning och tsunami förstörde stora delar av staden 1755.","Dublin":"Guinness har bryggts vid St. James's Gate sedan 1759.","Moskva":"Kreml och Röda torget är världsarv.","Kyiv":"Sankta Sofiakatedralen från 1000-talet är världsarv.","Bern":"Albert Einstein arbetade på patentverket här när han formulerade den speciella relativitetsteorin 1905.","Tallinn":"Den medeltida gamla staden med ringmur är en av Europas bäst bevarade.","Riga":"Har en av världens största samlingar av jugendbyggnader.","Vilnius":"Gamla stan är en av Europas största i barockstil och är världsarv.","Luxemburg":"En av EU:s huvudorter, med EU-domstolen och Europeiska investeringsbanken.","Andorra la Vella":"Europas högst belägna huvudstad, drygt 1 000 meter över havet.","Monaco":"Världens näst minsta land. Formel 1 körs på stadens gator.","Vaduz":"Liechtenstein har inte haft någon armé sedan 1868.","Bratislava":"Den enda huvudstaden som gränsar till två andra länder, Österrike och Ungern.","Ljubljana":"Draken är stadens symbol och vaktar Drakbron.","Zagreb":"Ordet kravatt kommer från kroaternas halsdukar.","Sarajevo":"Skotten mot ärkehertig Franz Ferdinand här 1914 utlöste första världskriget.","Belgrad":"Ligger där floden Sava rinner ut i Donau.","Podgorica":"Hette Titograd mellan 1946 och 1992.","Tirana":"Har varit Albaniens huvudstad sedan 1920.","Skopje":"Moder Teresa föddes här 1910.","Pristina":"Kosovo förklarade sig självständigt från Serbien 2008.","Sofia":"Alexander Nevskij-katedralen är en av de största ortodoxa kyrkorna på Balkan.","Bukarest":"Parlamentspalatset är en av världens största byggnader.","Chișinău":"Vinkällaren Mileștii Mici strax utanför staden har kilometervis med gångar.","Minsk":"Byggdes nästan helt om efter andra världskriget.","San Marino":"En av världens äldsta republiker, enligt traditionen grundad år 301.","Valletta":"EU:s minsta huvudstad till ytan, byggd av johanniterorden på 1500-talet.","Nicosia":"Världens sista delade huvudstad, med en FN-zon genom stadskärnan."};
+// [namn, lat, lon, nivå, Wikipedia-artikel (engelska), fakta]
+const WORLD=[
+["Eiffeltornet",48.8584,2.2945,1,"Eiffel Tower","Byggdes till världsutställningen i Paris 1889 och skulle egentligen rivas efter 20 år."],
+["Colosseum",41.8902,12.4922,1,"Colosseum","Invigdes år 80 och rymde runt 50 000 åskådare som såg gladiatorspel i Rom."],
+["Frihetsgudinnan",40.6892,-74.0445,1,"Statue of Liberty","En gåva från Frankrike till USA 1886. Stommen konstruerades av Gustave Eiffel."],
+["Taj Mahal",27.1751,78.0421,1,"Taj Mahal","Mausoleum i Agra som stormogulen Shah Jahan lät bygga åt sin hustru Mumtaz Mahal."],
+["Kinesiska muren",40.4319,116.5704,1,"Great Wall of China","Murarna sträcker sig sammanlagt över 20 000 km genom norra Kina."],
+["Pyramiderna i Giza",29.9792,31.1342,1,"Giza pyramid complex","Cheopspyramiden var världens högsta byggnad i nästan 4 000 år."],
+["Operahuset i Sydney",-33.8568,151.2153,1,"Sydney Opera House","Ritades av dansken Jørn Utzon och invigdes 1973."],
+["Big Ben",51.5007,-0.1246,1,"Big Ben","Big Ben är egentligen namnet på den stora klockan i tornet, som heter Elizabeth Tower."],
+["Machu Picchu",-13.1631,-72.545,1,"Machu Picchu","Inkastad högt i Anderna i Peru, byggd på 1400-talet."],
+["Kristusstatyn i Rio",-22.9519,-43.2105,1,"Christ the Redeemer (statue)","30 meter hög staty på berget Corcovado över Rio de Janeiro, invigd 1931."],
+["Golden Gate-bron",37.8199,-122.4783,1,"Golden Gate Bridge","Hängbron över inloppet till San Francisco Bay öppnade 1937."],
+["Burj Khalifa",25.1972,55.2744,1,"Burj Khalifa","Världens högsta byggnad, 828 meter, i Dubai."],
+["Sagrada Família",41.4036,2.1744,1,"Sagrada Família","Gaudís basilika i Barcelona har byggts sedan 1882."],
+["Akropolis",37.9715,23.7257,1,"Acropolis of Athens","Klippan i Aten med Parthenontemplet från 400-talet före Kristus."],
+["Lutande tornet i Pisa",43.723,10.3966,1,"Leaning Tower of Pisa","Började luta redan under bygget på 1100-talet på grund av mjuk mark."],
+["Mount Fuji",35.3606,138.7274,1,"Mount Fuji","Japans högsta berg, 3 776 meter, en vulkan som senast hade utbrott 1707."],
+["Grand Canyon",36.1069,-112.1129,1,"Grand Canyon","Coloradofloden har grävt fram kanjonen, som är upp till 1,8 km djup."],
+["Times Square",40.758,-73.9855,1,"Times Square","Korsningen på Manhattan där nyåret räknas in med en fallande kula."],
+["Basiliuskatedralen",55.7525,37.6231,1,"Saint Basil's Cathedral","Den färgglada katedralen på Röda torget i Moskva byggdes 1555–1561."],
+["Niagarafallen",43.0896,-79.0849,1,"Niagara Falls","Fallen ligger på gränsen mellan Kanada och USA."],
+["Brandenburger Tor",52.5163,13.3777,1,"Brandenburg Gate","Porten i Berlin låg precis vid muren och blev en symbol för Tysklands återförening."],
+["Tower Bridge",51.5055,-0.0754,1,"Tower Bridge","Klaffbron över Themsen i London öppnade 1894."],
+["Peterskyrkan",41.9022,12.4539,1,"St. Peter's Basilica","Världens största kyrka ligger i Vatikanstaten, världens minsta land."],
+["Hollywoodskylten",34.1341,-118.3215,1,"Hollywood Sign","Sattes upp 1923 som reklam för ett bostadsområde och stod då HOLLYWOODLAND."],
+["Stockholms stadshus",59.3275,18.0543,1,"Stockholm City Hall","Här hålls Nobelbanketten i Blå hallen varje år den 10 december."],
+["Mount Everest",27.9881,86.925,2,"Mount Everest","Världens högsta berg, 8 849 meter, på gränsen mellan Nepal och Kina."],
+["Petra",30.3285,35.4444,2,"Petra","Staden i Jordanien är uthuggen i röd sandsten av nabatéerna."],
+["Angkor Wat",13.4125,103.867,2,"Angkor Wat","Världens största religiösa byggnadsverk, i Kambodja, från 1100-talet."],
+["Chichén Itzá",20.6843,-88.5678,2,"Chichen Itza","Mayastad på Yucatánhalvön i Mexiko med den stora pyramiden El Castillo."],
+["Uluru",-25.3444,131.0369,2,"Uluru","Den röda sandstensklippan är helig för Australiens ursprungsbefolkning anangu."],
+["Neuschwanstein",47.5576,10.7498,2,"Neuschwanstein Castle","Kung Ludvig II av Bayerns sagoslott inspirerade Disneys Törnrosaslott."],
+["Hagia Sofia",41.0086,28.9802,2,"Hagia Sophia","Byggdes som kyrka år 537 i Konstantinopel, nuvarande Istanbul."],
+["Stonehenge",51.1789,-1.8262,2,"Stonehenge","Stencirkeln i södra England restes för omkring 4 500 år sedan."],
+["Mont-Saint-Michel",48.6361,-1.5115,2,"Mont-Saint-Michel","Klosterön i Normandie blir en ö vid högvatten."],
+["Victoriafallen",-17.9243,25.8572,2,"Victoria Falls","Zambezifloden störtar ner på gränsen mellan Zambia och Zimbabwe."],
+["Kilimanjaro",-3.0674,37.3556,2,"Mount Kilimanjaro","Afrikas högsta berg, 5 895 meter, i Tanzania."],
+["Taffelberget",-33.9628,18.4098,2,"Table Mountain","Det platta berget tornar upp sig över Kapstaden i Sydafrika."],
+["Moai på Påskön",-27.1258,-109.277,2,"Moai","Nästan 1 000 stenstatyer på den chilenska ön mitt i Stilla havet."],
+["Förbjudna staden",39.9163,116.3972,2,"Forbidden City","Kejsarpalatset i Peking var Kinas maktcentrum i nästan 500 år."],
+["Marina Bay Sands",1.2834,103.8607,2,"Marina Bay Sands","Tre hotelltorn i Singapore med en pool på taket, 200 meter upp."],
+["Petronas Towers",3.1579,101.7116,2,"Petronas Towers","Tvillingtornen i Kuala Lumpur var världens högsta byggnader 1998–2004."],
+["Iguazúfallen",-25.6953,-54.4367,2,"Iguazu Falls","Runt 275 vattenfall på gränsen mellan Argentina och Brasilien."],
+["Mount Rushmore",43.8791,-103.4591,2,"Mount Rushmore","Fyra presidenter huggna i berget i South Dakota."],
+["CN Tower",43.6426,-79.3871,2,"CN Tower","Toronto-tornet är 553 meter högt och har ett golv av glas."],
+["Alhambra",37.1761,-3.5881,2,"Alhambra","Morisk palatsborg i Granada i södra Spanien."],
+["Atomium",50.8949,4.3415,2,"Atomium","En järnkristall förstorad 165 miljarder gånger, byggd till världsutställningen i Bryssel 1958."],
+["Matterhorn",45.9763,7.6586,2,"Matterhorn","Det pyramidformade berget i Alperna ligger på gränsen mellan Schweiz och Italien."],
+["Preikestolen",58.9864,6.1904,2,"Preikestolen","Klippavsatsen hänger 604 meter över Lysefjorden i Norge."],
+["Karlsbron",50.0865,14.4114,2,"Charles Bridge","Stenbron över Moldau i Prag påbörjades 1357."],
+["Ha Long-bukten",20.9101,107.1839,2,"Ha Long Bay","Tusentals kalkstensöar reser sig ur havet i norra Vietnam."],
+["Rialtobron",45.438,12.3359,2,"Rialto Bridge","Den äldsta bron över Canal Grande i Venedig."],
+["Kölnerdomen",50.9413,6.9583,2,"Cologne Cathedral","Bygget tog över 600 år och blev klart först 1880."],
+["Space Needle",47.6205,-122.3493,2,"Space Needle","Utsiktstornet i Seattle byggdes till världsutställningen 1962."],
+["Giant's Causeway",55.2408,-6.5116,2,"Giant's Causeway","Omkring 40 000 sexkantiga basaltpelare på Nordirlands kust."],
+["Meteora",39.7217,21.6306,3,"Meteora","Kloster byggda högst upp på klippor i Thessalien i Grekland."],
+["Kiyomizu-dera",34.9949,135.785,3,"Kiyomizu-dera","Tempel i Kyoto med en stor träveranda byggd helt utan spikar."],
+["Borobudur",-7.6079,110.2038,3,"Borobudur","Världens största buddhistiska tempel, på Java i Indonesien."],
+["Perito Moreno-glaciären",-50.4967,-73.1377,3,"Perito Moreno Glacier","Glaciären i argentinska Patagonien är en av få som inte krymper."],
+["Salar de Uyuni",-20.1338,-67.4891,3,"Salar de Uyuni","Världens största saltöken, i Bolivia, blir en spegel när det regnar."],
+["Teotihuacán",19.6925,-98.8438,3,"Teotihuacan","Ruinstad nära Mexico City med Solpyramiden och Månpyramiden."],
+["Geirangerfjorden",62.1049,7.0941,3,"Geirangerfjord","Världsarvsfjord på Norges västkust med vattenfallet De sju systrarna."],
+["Hallgrímskirkja",64.1417,-21.9266,3,"Hallgrímskirkja","Kyrkan i Reykjavik är formad som basaltpelare."],
+["Vinterpalatset",59.9404,30.3139,3,"Winter Palace","Tsarernas palats i Sankt Petersburg rymmer i dag museet Eremitaget."],
+["Abu Simbel",22.3372,31.6258,3,"Abu Simbel temples","Templen i södra Egypten flyttades i bitar på 1960-talet för att inte hamna under vatten."],
+["Sheikh Zayed-moskén",24.4128,54.475,3,"Sheikh Zayed Grand Mosque","Den vita moskén i Abu Dhabi har en av världens största handknutna mattor."],
+["Potalapalatset",29.6578,91.1169,3,"Potala Palace","Dalai lamas tidigare palats i Lhasa i Tibet, 3 700 meter över havet."],
+["Wat Arun",13.7437,100.4889,3,"Wat Arun","Gryningens tempel vid floden Chao Phraya i Bangkok."],
+["Bagan",21.1717,94.8585,3,"Bagan","Över 2 000 tempel och pagoder på en slätt i Myanmar."],
+["Kinkaku-ji",35.0394,135.7292,3,"Kinkaku-ji","Det gyllene templet i Kyoto är täckt av bladguld."],
+["Jemaa el-Fna",31.6258,-7.9891,3,"Jemaa el-Fnaa","Torget i Marrakech fylls varje kväll av matstånd och gatuartister."],
+["Milford Sound",-44.6414,167.8974,3,"Milford Sound","Fjord i Nya Zeeland där det regnar runt 200 dagar om året."],
+["Moraine Lake",51.3217,-116.186,3,"Moraine Lake","Den turkosa sjön ligger i Banff nationalpark i de kanadensiska Klippiga bergen."],
+["Torres del Paine",-50.9423,-73.4068,3,"Torres del Paine National Park","Nationalpark i chilenska Patagonien med tre granittorn."],
+["Bledsjön",46.3636,14.0938,3,"Lake Bled","Sjön i Slovenien har en liten ö med en kyrka mitt i."],
+["Plitvicesjöarna",44.8654,15.582,3,"Plitvice Lakes National Park","16 sjöar i Kroatien förbundna med vattenfall."],
+["Cliffs of Moher",52.9715,-9.4309,3,"Cliffs of Moher","Klippor på Irlands västkust, upp till 214 meter höga."],
+["Antelope Canyon",36.8619,-111.3743,3,"Antelope Canyon","Smal slottskanjon i Arizona formad av vatten och vind."],
+["Shwedagonpagoden",16.7984,96.1495,3,"Shwedagon Pagoda","Den förgyllda pagoden i Yangon är Myanmars heligaste plats."]
+];
+
+const LIST=m=>m=="se"?CITIES:m=="eu"?EUC:WORLD;
+let WGEO=null,wgLoading=false;
+let W=600,H=1000,proj,path,MODE="se";
+// ---------- Jordglob (används för Världen i bild) ----------
+const GS0=440,GROT0=[-10,-25];
+let GL={last:null,lo:false,raf:0,idle:0},LASTPINS=[[],null];
+const gvis=ll=>{const r=proj.rotate();return d3.geoDistance(ll,[-r[0],-r[1]])<Math.PI/2-1e-6};
+function globeDraw(){
+ if(MODE!="world")return;
+ base.select(".ocean").attr("d",path({type:"Sphere"}));
+ base.select(".grat").attr("d",path(d3.geoGraticule10()));
+ if(WGEO)base.select(".land").selectAll("path").data((GL.lo?WGEO.lo:WGEO.hi).features).join("path").attr("class","swe").attr("d",path);
+ drawPins(...LASTPINS);
+}
+function globeFrame(){
+ GL.lo=true;
+ if(!GL.raf)GL.raf=requestAnimationFrame(()=>{GL.raf=0;globeDraw()});
+ clearTimeout(GL.idle);GL.idle=setTimeout(()=>{GL.lo=false;globeDraw()},200);
+}
+function rotBy(dx,dy){const r=proj.rotate(),c=180/Math.PI/proj.scale();proj.rotate([r[0]+dx*c,Math.max(-89,Math.min(89,r[1]-dy*c)),0])}
+function globeZoom(e){
+ const t=e.transform,l=GL.last||t;GL.last=t;K=1;
+ if(Math.abs(t.k-l.k)>1e-9){
+  // punkten som står still vid zoomning (under muspekaren eller mellan fingrarna)
+  let px=t.x+t.k*(l.x-t.x)/(t.k-l.k),py=t.y+t.k*(l.y-t.y)/(t.k-l.k);
+  if(!isFinite(px)||!isFinite(py)){px=W/2;py=H/2}
+  const ll=proj.invert([px,py]);
+  proj.scale(GS0*t.k);
+  if(ll&&isFinite(ll[0])&&gvis(ll)){const q=proj(ll);rotBy(px-q[0],py-q[1])}
+ }else rotBy(t.x-l.x,t.y-l.y);
+ globeFrame();
+}
+function globeTo(rot,sc,dur){
+ svg.interrupt();
+ const r0=proj.rotate(),s0=proj.scale();
+ let l1=rot[0];while(l1-r0[0]>180)l1-=360;while(l1-r0[0]<-180)l1+=360;
+ svg.property("__zoom",d3.zoomIdentity.scale(sc/GS0));GL.last=svg.property("__zoom");
+ if(!dur){proj.rotate([l1,rot[1],0]).scale(sc);GL.lo=false;globeDraw();return}
+ svg.transition().duration(dur).ease(d3.easeCubicInOut).tween("globe",()=>u=>{
+  proj.rotate([r0[0]+(l1-r0[0])*u,r0[1]+(rot[1]-r0[1])*u,0]).scale(s0*Math.pow(sc/s0,u));GL.lo=u<1;globeDraw()});
+}
+// ritar polygoner med mjuka kurvor genom mittpunkterna i stället för raka streck
+function smooth(geo){
+ const rings=[];let cur;
+ d3.geoPath(proj,{moveTo(x,y){cur=[[x,y]];rings.push(cur)},lineTo(x,y){cur.push([x,y])},closePath(){},arc(){}})(geo);
+ const f=v=>Math.round(v*100)/100;let s="";
+ for(const r of rings){const n=r.length;if(n<3)continue;
+  const m=i=>{const a=r[i],b=r[(i+1)%n];return f((a[0]+b[0])/2)+","+f((a[1]+b[1])/2)};
+  s+="M"+m(n-1);for(let i=0;i<n;i++)s+="Q"+f(r[i][0])+","+f(r[i][1])+" "+m(i);s+="Z"}
+ return s;
+}
+const svg=d3.select("#map").attr("preserveAspectRatio","xMidYMid meet");
+const g=svg.append("g");
+const base=g.append("g");
+const lay=g.append("g");
+function setMap(mode){
+ MODE=mode;base.selectAll("*").remove();
+ if(mode=="se"){W=600;H=1000;proj=d3.geoTransverseMercator().rotate([-16,-62]).fitExtent([[30,30],[W-30,H-30]],{type:"MultiPoint",coordinates:[[10.95,55.33],[24.17,69.06],[11.1,69.06],[24.17,55.33]]})}
+ else if(mode=="world"){W=1000;H=1000;proj=d3.geoOrthographic().clipAngle(90).translate([W/2,H/2]).scale(GS0).rotate(GROT0);GL.last=d3.zoomIdentity;g.attr("transform",null);K=1}
+ else{W=1000;H=900;proj=d3.geoAzimuthalEqualArea().rotate([-12,-52]).fitExtent([[10,10],[W-10,H-10]],{type:"MultiPoint",coordinates:[[-24,35],[40,35],[-10,71],[38,68],[34,34]]})}
+ path=d3.geoPath(proj);
+ svg.attr("viewBox",`0 0 ${W} ${H}`);
+ base.append("rect").attr("x",-4000).attr("y",-4000).attr("width",9000).attr("height",9000).attr("fill","transparent");
+ document.body.classList.toggle("globe-mode",mode=="world");
+ if(mode!="world")base.append("path").attr("class","grat").attr("d",path(d3.geoGraticule().step(mode=="se"?[5,2]:[10,10])()));
+ if(mode=="se"){
+  if(SWE){
+  base.selectAll(".nb").data(NB.features).join("path").attr("class","nb").attr("d",smooth);
+  base.append("path").attr("class","swe").attr("d",smooth(SWE));
+  base.append("path").attr("class","lake").attr("d",smooth(LAKES));
+  base.append("path").attr("class","bord").attr("d",path(BORD));
+  }
+ }else if(mode=="world"){
+  base.append("path").attr("class","ocean");base.append("path").attr("class","grat");base.append("g").attr("class","land");
+  GL.lo=false;globeDraw();
+  if(!WGEO)loadWorld();
+ }else{
+  if(EU)base.selectAll(".eu").data(EU.features).join("path").attr("class","swe").attr("d",smooth);
+  else loadEU();
+ }
+ zoom.translateExtent(mode=="world"?[[-Infinity,-Infinity],[Infinity,Infinity]]:[[-W*.4,-H*.25],[W*1.4,H*1.25]]);
+ svg.call(zoom.transform,d3.zoomIdentity);
+}
+let K=1;
+const zoom=d3.zoom().scaleExtent([1,40]).translateExtent([[-300,-200],[W+300,H+200]]).clickDistance(5)
+ .on("zoom",e=>{if(MODE=="world"){globeZoom(e);return}g.attr("transform",e.transform);K=e.transform.k;lay.selectAll(".sc").attr("transform",d=>`translate(${d.x},${d.y}) scale(${1/K})`)});
+svg.call(zoom).on("dblclick.zoom",null);
+async function loadEU(){
+ if(euLoading)return;euLoading=true;
+ const st=$("hintmap"),old=st.textContent;st.style.display="";st.textContent="Laddar Europakartan …";
+ try{
+  const r=await fetch("../data/europa.json");if(!r.ok)throw 0;EU=await r.json();
+  if(MODE=="eu"){const tr=d3.zoomTransform(svg.node());setMap("eu");svg.call(zoom.transform,tr)}
+  st.textContent=old;if(pin||phase!="guess")st.style.display="none";
+ }catch(e){st.textContent="Europakartan kunde inte laddas. Ladda om sidan.";euLoading=false}
+}
+async function loadWorld(){
+ if(wgLoading)return;wgLoading=true;
+ const st=$("hintmap"),old=st.textContent;st.style.display="";st.textContent="Laddar världskartan …";
+ try{
+  const r=await fetch("../data/varlden.json");if(!r.ok)throw 0;WGEO=await r.json();
+  if(MODE=="world")globeDraw();
+  st.textContent=old;if(pin||phase!="guess")st.style.display="none";
+ }catch(e){st.textContent="Världskartan kunde inte laddas. Ladda om sidan.";wgLoading=false}
+}
+// ---------- Bilder från Wikipedia/Wikimedia Commons ----------
+let WIMG={},wP=null;
+const BADIMG=/map|karte|carte|locator|location|logo|flag|coat|collage|montage|diagram|plan\b|\.svg$|seal|emblem|icon|panorama.*360/i;
+const strip=h=>{const d=document.createElement("div");d.innerHTML=String(h||"");return d.textContent.replace(/\s+/g," ").trim()};
+async function wikiJSON(u){const r=await fetch(u);if(!r.ok)throw new Error("http "+r.status);return r.json()}
+function prepWorld(){
+ return wP||(wP=(async()=>{
+  const titles=WORLD.map(w=>w[4]);const name={};
+  for(let i=0;i<titles.length;i+=50){
+   const t=titles.slice(i,i+50);
+   const j=await wikiJSON("https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&piprop=thumbnail|name&pithumbsize=1280&titles="+encodeURIComponent(t.join("|")));
+   const q=j.query||{},map={};
+   for(const n of [...(q.normalized||[]),...(q.redirects||[])])map[n.to]=n.from;
+   const back=x=>{let k=x;for(let n=0;n<3&&map[k];n++)k=map[k];return k};
+   for(const p of Object.values(q.pages||{}))if(p.pageimage&&p.thumbnail&&p.thumbnail.source)name[back(p.title)]={file:p.pageimage,src:p.thumbnail.source};
+  }
+  const files=[...new Set(Object.values(name).map(v=>v.file))],meta={};
+  for(let i=0;i<files.length;i+=50){
+   const f=files.slice(i,i+50).map(x=>"File:"+x);
+   const j=await wikiJSON("https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=extmetadata|mime|size&iiextmetadatafilter=Artist|LicenseShortName&titles="+encodeURIComponent(f.join("|")));
+   const q=j.query||{},nm={};for(const n of q.normalized||[])nm[n.to]=n.from;
+   for(const p of Object.values(q.pages||{})){
+    const ii=p.imageinfo&&p.imageinfo[0];if(!ii||p.missing!==undefined)continue;
+    const em=ii.extmetadata||{};
+    meta[(nm[p.title]||p.title).replace(/^File:/,"").replace(/ /g,"_")]={mime:ii.mime,w:ii.width,h:ii.height,artist:strip(em.Artist&&em.Artist.value).slice(0,80),lic:strip(em.LicenseShortName&&em.LicenseShortName.value),page:p.title};
+   }
+  }
+  for(const w of WORLD){
+   const n=name[w[4]];if(!n)continue;
+   const m=meta[n.file.replace(/ /g,"_")];if(!m||!/jpe?g/.test(m.mime)||BADIMG.test(n.file)||m.w<500)continue;
+   WIMG[w[4]]={src:n.src,artist:m.artist||"okänd fotograf",lic:m.lic,page:"https://commons.wikimedia.org/wiki/"+encodeURIComponent(m.page.replace(/ /g,"_"))};
+  }
+  if(!Object.keys(WIMG).length)throw new Error("inga bilder");
+  return WIMG;
+ })().catch(e=>{wP=null;throw e}));
+}
+function showPhoto(c,revealed){
+ const f=$("photo");
+ if(MODE!="world"||!c){f.hidden=true;f.innerHTML="";return}
+ f.hidden=false;
+ const im=WIMG[c[4]];
+ if(!im){
+  f.innerHTML=wP?'<div class="ph">Laddar bilden …</div>':'<div class="ph">Bilden kunde inte laddas</div>';
+  if(!revealed)prepWorld().then(()=>{if(G&&G.list[G.round]===c&&phase!="reveal")showPhoto(c,false)},()=>{if(G&&G.list[G.round]===c){f.innerHTML='<div class="ph">Bilden kunde inte laddas. Gissa var '+esc(c[0])+' ligger.</div>'}});
+  return;
+ }
+ const cred=`Foto: ${esc(im.artist)}${im.lic?" · "+esc(im.lic):""} · `+(revealed?`<a href="${esc(im.page)}" target="_blank" rel="noopener">Wikimedia Commons</a>`:"Wikimedia Commons");
+ if(f.dataset.src!==im.src){f.dataset.src=im.src;f.innerHTML=`<img src="${esc(im.src)}" alt="Foto av platsen du ska gissa"><span class="zh">⤢ Förstora</span><figcaption></figcaption>`;
+  f.querySelector("img").onerror=()=>{f.dataset.src="";f.innerHTML='<div class="ph">Bilden kunde inte laddas. Gissa var '+esc(c[0])+' ligger.</div>'}}
+ f.querySelector("figcaption")&&(f.querySelector("figcaption").innerHTML=cred);
+ if(revealed){const im2=f.querySelector("img");if(im2)im2.alt="Foto av "+c[0]}
+}
+document.getElementById("photo").addEventListener("click",e=>{const im=e.target.closest("img");if(!im)return;const lb=$("lightbox");lb.querySelector("img").src=im.src;lb.querySelector("img").alt=im.alt;lb.classList.add("on")});
+document.getElementById("lightbox").onclick=()=>$("lightbox").classList.remove("on");
+document.addEventListener("keydown",e=>{if(e.key=="Escape")document.getElementById("lightbox").classList.remove("on")});
+function preloadNext(){
+ if(MODE!="world"||!G)return;const n=G.list[G.round+1];const im=n&&WIMG[n[4]];if(im){const i=new Image();i.src=im.src}
+}
+setMap("se");
+const resetZoom=(t=500)=>MODE=="world"?globeTo(t?proj.rotate():GROT0,GS0,t):svg.transition().duration(t).call(zoom.transform,d3.zoomIdentity);
+d3.select("#zin").on("click",()=>svg.transition().duration(250).call(zoom.scaleBy,1.8));
+d3.select("#zout").on("click",()=>svg.transition().duration(250).call(zoom.scaleBy,1/1.8));
+d3.select("#zreset").on("click",()=>resetZoom());
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const km=(a,b)=>{const r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*6371*Math.asin(Math.sqrt(h))};
+const fmt=d=>d<10?d.toFixed(1).replace(".",","):Math.round(d).toLocaleString("sv-SE");
+const COL=["var(--p1)","var(--p2)"];
+
+let S={names:["Spelare 1","Spelare 2"],rounds:10,level:1,map:"se",play:"local"};
+let ON=null; // onlinespel
+let G=null; // spelstatus
+let phase="setup"; // setup | guess | handoff | reveal | end
+let pin=null;
+
+const PIN="M0,0 C-2.5,-6 -10,-11 -10,-20 A10,10 0 1 1 10,-20 C10,-11 2.5,-6 0,0Z";
+function drawPins(list,star){
+ LASTPINS=[list,star];
+ lay.selectAll("*").remove();
+ if(MODE=="world"){for(const d of [...list,...(star?[star]:[])]){const ll=[d.ll[1],d.ll[0]],q=proj(ll);d.x=q[0];d.y=q[1];d.hid=!gvis(ll)}
+  if(star)for(const p of list)lay.append("path").attr("class","ln").attr("stroke",COL[p.i]).attr("d",path({type:"LineString",coordinates:[[p.ll[1],p.ll[0]],[star.ll[1],star.ll[0]]]}));
+ }else if(star){
+  for(const p of list) lay.append("line").attr("class","ln").attr("stroke",COL[p.i]).attr("x1",p.x).attr("y1",p.y).attr("x2",star.x).attr("y2",star.y);
+ }
+ const sc=lay.selectAll(".sc").data([...list,...(star?[star]:[])]).join("g").attr("class","sc").attr("transform",d=>`translate(${d.x},${d.y}) scale(${1/K})`).style("display",d=>d.hid?"none":null);
+ sc.each(function(d){
+  const s=d3.select(this);
+  if(d.star){
+   s.append("path").attr("d",d3.symbol(d3.symbolStar,340)()).attr("fill","var(--gold)").attr("stroke","#0b2235").attr("stroke-width",2);
+   s.append("text").attr("class","lbl").attr("x",16).attr("y",7).text(d.name);
+  }else{
+   s.append("path").attr("d",PIN).attr("fill",COL[d.i]).attr("stroke","#fff").attr("stroke-width",2);
+   s.append("circle").attr("cy",-20).attr("r",3.6).attr("fill","#fff");
+   if(d.label) s.append("text").attr("class","lbl km").attr("x",14).attr("y",-6).text(d.label);
+  }
+ });
+}
+
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function pool(level,map=MODE){
+ let L=LIST(map);
+ if(map=="world"){L=L.filter(c=>WIMG[c[4]]);if(level==1)return L.filter(c=>c[3]==1);if(level==2)return L.filter(c=>c[3]<=2);return L.filter(c=>c[3]>=2)}
+ if(level==1) return L.filter(c=>c[3]==1);
+ if(level==2) return map=="se"?L.filter(c=>c[3]<=2):L.slice();
+ return L.filter(c=>c[3]>=2);
+}
+function start(){
+ if(S.map!=MODE)setMap(S.map);
+ const p=shuffle(pool(S.level).slice());
+ G={round:0,list:p.slice(0,Math.min(S.rounds,p.length)),wins:[0,0],tot:[0,0],hist:[],turn:0,guess:[null,null],order:[0,1]};
+ $("setup").classList.remove("on");$("end").classList.remove("on");
+ newRound();
+}
+function newRound(){
+ drawer(false);
+ G.order=G.round%2?[1,0]:[0,1];G.step=0;G.guess=[null,null];
+ const c=G.list[G.round];
+ $("roundtxt").textContent=MODE=="world"?`Bild ${G.round+1} av ${G.list.length} · Var är fotot taget?`:`Sträcka ${G.round+1} av ${G.list.length} · ${MODE=="se"?"Nästa station":"Nästa huvudstad"}`;
+ if(MODE=="world"){$("city").hidden=true;$("city").innerHTML="";$("photo").dataset.src="";$("photo").classList.remove("rv");showPhoto(c,false);preloadNext()}else{$("city").hidden=false;showPhoto(null);board(c[0])}
+ $("hintmap").textContent=MODE=="world"?"Klicka där du tror att fotot är taget":"Klicka där du tror att staden ligger";
+ $("result").className="";$("result").innerHTML="";$("factmap").classList.remove("on");$("banner").classList.remove("on");
+ if(ON){phase="guess";pin=null;drawPins([]);resetZoom(0);setTurn()}else handoff();
+}
+function board(name){
+ const el=$("city");el.setAttribute("aria-label",name);
+ const w=el.clientWidth||$("q").clientWidth||310;
+ el.style.setProperty("--fs",Math.min(innerWidth<821?30:40,Math.floor(w/(name.length*1.2)))+"px");
+ el.innerHTML=[...name].map((ch,i)=>`<span class="${ch==" "?"sp":"f"}" style="animation-delay:${i*70}ms" aria-hidden="true">${esc(ch)}</span>`).join("");
+}
+function cur(){return G.order[G.step]}
+function handoff(){
+ phase="handoff";pin=null;drawPins([]);resetZoom(0);
+ const p=cur(),c=G.list[G.round][0];
+ $("hoTitle").textContent=`${S.names[p]}s tur`;
+ const qq=MODE=="world"?"Var är fotot taget?":`Var ligger ${c}?`;
+ $("hoText").textContent=G.step==0?`${qq} Den andra spelaren tittar bort.`:`${S.names[G.order[0]]} har satt sin nål, den är dold. ${qq}`;
+ $("handoff").classList.add("on");
+ setTurn();$("hoGo").focus();
+}
+function setTurn(){
+ const p=ON?ON.me:cur();
+ $("turn").style.setProperty("--tc",COL[p]);
+ $("turntxt").textContent=ON?`${S.names[p]}, din tur att gissa`:`${S.names[p]} gissar`;
+ $("turnsub").textContent=pin?"Lås gissningen eller klicka igen för att flytta nålen":"Klicka på kartan för att sätta ut din nål";
+ $("go").textContent="Lås min gissning";$("go").disabled=!pin;
+ $("hintmap").style.display=pin?"none":"";
+}
+$("hoGo").onclick=()=>{
+ if(phase=="lobby"){leaveOnline();$("handoff").classList.remove("on");$("setup").classList.add("on");return}
+ $("handoff").classList.remove("on");phase="guess";setTurn()};
+svg.on("click",e=>{
+ if(phase!="guess")return;
+ const [x,y]=d3.pointer(e,g.node());
+ const ll=proj.invert([x,y]);
+ if(!ll||!isFinite(ll[0])||!isFinite(ll[1])||(MODE=="world"&&!gvis(ll)))return;
+ pin={x,y,i:ON?ON.me:cur(),ll:[ll[1],ll[0]]};
+ drawPins([pin]);setTurn();
+});
+$("go").onclick=()=>{
+ if(ON){onlineGo();return}
+ if(phase=="guess"&&pin){
+  G.guess[cur()]=pin;
+  if(G.step==0){G.step=1;handoff()}else reveal();
+ }else if(phase=="reveal"){
+  G.round++;
+  if(G.round>=G.list.length) end(); else newRound();
+ }
+};
+
+const cv=$("fx"),cx=cv.getContext("2d");let parts=[],raf=0;
+const RM=matchMedia("(prefers-reduced-motion: reduce)");
+function confetti(colors,n=160){
+ if(RM.matches)return;
+ const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;
+ cv.width=r.width*dpr;cv.height=r.height*dpr;cx.setTransform(dpr,0,0,dpr,0,0);
+ for(let i=0;i<n;i++){const side=i%2;parts.push({x:side?r.width+10:-10,y:r.height*(.35+Math.random()*.4),vx:(side?-1:1)*(4+Math.random()*8),vy:-(6+Math.random()*9),s:5+Math.random()*6,a:Math.random()*6,va:(Math.random()-.5)*.4,c:colors[i%colors.length],w:Math.random()*2*Math.PI,life:0})}
+ if(!raf)raf=requestAnimationFrame(tick);
+}
+function tick(){
+ const r=cv.getBoundingClientRect();cx.clearRect(0,0,r.width,r.height);
+ parts=parts.filter(p=>p.y<r.height+30&&p.life<400);
+ for(const p of parts){p.life++;p.vy+=.22;p.vx*=.985;p.vy*=.99;p.x+=p.vx+Math.sin(p.w+p.life/12)*.6;p.y+=p.vy;p.a+=p.va;
+  cx.save();cx.translate(p.x,p.y);cx.rotate(p.a);cx.scale(1,Math.cos(p.life/6+p.w));cx.fillStyle=p.c;cx.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);cx.restore()}
+ raf=parts.length?requestAnimationFrame(tick):0;
+}
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function celebrate(w,d){
+ const b=$("banner"),best=w<0?d[0]:d[w];
+ const title=w<0?"Oavgjort!":`${S.names[w]} var närmast!`;
+ const sub=best<10?`Pricken! Bara ${fmt(best)} km fel`:best<40?`Starkt, ${fmt(best)} km fel`:`${fmt(best)} km fel`;
+ b.innerHTML=`${esc(title)}<small>${esc(sub)}</small>`;
+ b.style.setProperty("--bc",w<0?"#b08a00":COL[w]);
+ b.classList.remove("on");void b.offsetWidth;b.classList.add("on");
+ clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove("on"),2700);
+ const pc=w<0?[css("--p1"),css("--p2")]:[css(w?"--p2":"--p1")];
+ confetti([...pc,...pc,"#fecc02","#ffffff","#006aa7"],best<10?320:best<40?220:150);
+}
+function reveal(){
+ phase="reveal";
+ const c=G.list[G.round],t=[c[1],c[2]];
+ const [sx,sy]=proj([c[2],c[1]]);
+ const d=G.guess.map(p=>km(p.ll,t));
+ const w=d[0]<d[1]?0:d[1]<d[0]?1:-1;
+ if(w>=0)G.wins[w]++;
+ G.tot[0]+=d[0];G.tot[1]+=d[1];
+ G.hist.push({city:c[0],d,w});
+ const pins=G.guess.map((p,i)=>({...p,label:fmt(d[i])+" km"}));
+ drawPins(pins,{x:sx,y:sy,star:1,name:c[0],ll:t});
+ // zooma så att alla tre punkter syns
+ const xs=[sx,...pins.map(p=>p.x)],ys=[sy,...pins.map(p=>p.y)];
+ const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+ const k=Math.max(1,Math.min(12,0.6*Math.min(W/Math.max(x1-x0,1),H/Math.max(y1-y0,1))));
+ if(MODE=="world"){
+  const pts=[[c[2],c[1]],...pins.map(p=>[p.ll[1],p.ll[0]])];
+  let cen=d3.geoCentroid({type:"MultiPoint",coordinates:pts});if(!isFinite(cen[0])||!isFinite(cen[1]))cen=pts[0];
+  const md=Math.max(...pts.map(p=>d3.geoDistance(p,cen)));
+  const sc=md>=Math.PI/2?GS0:Math.max(GS0,Math.min(GS0*14,0.4*W/Math.max(Math.sin(md),0.01)));
+  globeTo([-cen[0],-cen[1]],sc,1100);
+ }else svg.transition().duration(800).call(zoom.transform,d3.zoomIdentity.translate(W/2,H/2).scale(k).translate(-(x0+x1)/2,-(y0+y1)/2));
+ const max=Math.max(...d,1);
+ $("result").innerHTML=`<h2>${w<0?"Oavgjort!":esc(S.names[w])+" vinner rundan"}</h2>`+
+  [0,1].map(i=>`<div class="bar"><span>${esc(S.names[i])}</span><span><b style="width:${Math.max(3,d[i]/max*100)}%;background:${COL[i]}"></b></span><em>${fmt(d[i])} km</em></div>`).join("");
+ $("result").className="on";
+ setTimeout(()=>celebrate(w,d),450);
+ if(MODE=="world"){$("city").hidden=false;board(c[0]);showPhoto(c,true);$("photo").classList.add("rv")}
+ const F=MODE=="se"?FACTS:MODE=="eu"?FACTS_EU:{[c[0]]:c[5]};
+ if(F[c[0]]){$("factmap").innerHTML=`<b>Visste du det här om ${esc(c[0])}?</b>${esc(F[c[0]])}`;setTimeout(()=>$("factmap").classList.add("on"),1200)}
+ $("turn").style.setProperty("--tc","var(--gold)");
+ $("turntxt").textContent=`Här ligger ${c[0]}`;
+ $("turnsub").textContent="Stjärnan visar rätt plats";
+ $("hintmap").style.display="none";
+ const last=G.round+1>=G.list.length;
+ $("go").textContent=last?"Se slutresultat":MODE=="world"?"Nästa bild":"Nästa stad";$("go").disabled=false;$("go").focus();
+ renderScore();
+}
+// ---------- Onlineläge: varje spelare delar sitt eget läge (namn, låst gissning, redo) ----------
+const clean=s=>String(s||"").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e]/g,"").trim().slice(0,16)||"Kompis";
+const onst=s=>{$("onlst").textContent=s};
+function makeCfg(){
+ const L=LIST(S.map);
+ const ids=shuffle(pool(S.level,S.map).slice()).slice(0,S.rounds).map(c=>L.indexOf(c));
+ return {id:Math.floor(Math.random()*1e9),map:S.map,ids};
+}
+function validCfg(c){
+ if(!c||typeof c!="object"||!["se","eu","world"].includes(c.map)||!Number.isInteger(c.id)||!Array.isArray(c.ids)||!c.ids.length||c.ids.length>15)return null;
+ const L=LIST(c.map);
+ return c.ids.every(i=>Number.isInteger(i)&&i>=0&&i<L.length)?c:null;
+}
+function oppPeer(){
+ return ON?ON.nr.peers().find(p=>!p.sameTab&&p.kind=="viewer"&&p.presence&&p.presence.code===ON.code&&typeof p.presence.name=="string")||null:null;
+}
+// Onlinespel via en publik MQTT-server. Varje spelare publicerar sitt läge (namn, låst gissning, redo)
+// som ett sparat meddelande på spelkodens ämne och lyssnar på motspelarens. Ger samma gränssnitt
+// som spelet använder: presence, peers, onPeers.
+const MQTT_URLS=window.MQTT_URLS||["wss://broker.hivemq.com:8884/mqtt","wss://broker.emqx.io:8084/mqtt","wss://test.mosquitto.org:8081"];
+const BASE="var-ligger-staden-kartspel/v1/";
+function connectOne(url){
+ return new Promise((res,rej)=>{
+  const cl=mqtt.connect(url,{clientId:"vls-"+Math.random().toString(36).slice(2,12),clean:true,connectTimeout:7000,reconnectPeriod:3000,keepalive:30});
+  const to=setTimeout(()=>{cl.end(true);rej("timeout")},8000);
+  cl.once("connect",()=>{clearTimeout(to);res(cl)});
+  cl.once("error",()=>{clearTimeout(to);cl.end(true);rej("error")});
+ });
+}
+// Ett spelarläge räknas som aktuellt i 30 minuter, så att spelet finns kvar även om mobilen pausar en flik i bakgrunden.
+const fresh=d=>d&&typeof d=="object"&&!Array.isArray(d)&&Math.abs(Date.now()-(+d.t||0))<1800000;
+function peerRoom(host,code){
+ return new Promise(async(res,rej)=>{
+  if(!window.mqtt||typeof mqtt.connect!="function"){rej({code:"mqtt-saknas"});return}
+  const mine=BASE+code+"/"+(host?"host":"guest"),theirs=BASE+code+"/"+(host?"guest":"host");
+  let cl=null;
+  for(const url of MQTT_URLS){try{cl=await connectOne(url);break}catch(e){}}
+  if(!cl){rej({code:"ingen-server"});return}
+  const look=(topic,ms)=>new Promise(r=>{
+   let done=false;
+   const fin=d=>{if(done)return;done=true;clearTimeout(to);cl.removeListener("message",h);cl.unsubscribe(topic);r(d)};
+   const h=(tp,buf)=>{if(tp===topic&&buf.length){try{const d=JSON.parse(buf.toString());if(fresh(d))fin(d)}catch(e){}}};
+   const to=setTimeout(()=>fin(null),ms);
+   cl.on("message",h);cl.subscribe(topic,{qos:1});
+  });
+  // Värden kollar att koden är ledig. Gästen kollar att det finns ett spel med koden.
+  const other=await look(host?mine:theirs,host?1500:5000);
+  if(host&&other){cl.end(true);rej({code:"unavailable-id"});return}
+  if(!host&&!other){cl.end(true);rej({code:"peer-unavailable"});return}
+  if(!host){const g=await look(mine,1200);if(g){cl.end(true);rej({code:"full"});return}}
+  let me={},opp=null,seen=0,hs=[];
+  const fire=()=>setTimeout(()=>hs.forEach(h=>h()),0);
+  const pub=()=>{me.t=Date.now();cl.publish(mine,JSON.stringify(me),{retain:true,qos:1})};
+  cl.on("message",(tp,buf)=>{
+   if(tp!==theirs)return;
+   if(!buf.length){opp=null;fire();return}
+   try{const d=JSON.parse(buf.toString());if(fresh(d)){opp=d;seen=Date.now()}else opp=null}catch(e){}
+   fire();
+  });
+  cl.subscribe(theirs,{qos:1});
+  cl.on("connect",()=>{cl.subscribe(theirs,{qos:1});pub()});
+  const hb=setInterval(()=>{if(cl.connected)pub()},15000);
+  // När fliken kommer tillbaka från bakgrunden: anslut igen och hämta motspelarens senaste läge.
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="visible"){if(!cl.connected)try{cl.reconnect()}catch(e){}else{pub();cl.unsubscribe(theirs,()=>cl.subscribe(theirs,{qos:1}))}}});
+  const api={
+   presence:async p=>{me={...me};for(const k in p){if(p[k]===null)delete me[k];else me[k]=p[k]}pub();fire()},
+   peers:()=>[{sameTab:true,kind:"viewer",presence:me},...(opp?[{sameTab:false,kind:"viewer",presence:opp}]:[])],
+   onPeers:h=>{hs.push(h);fire();return()=>{hs=hs.filter(x=>x!=h)}},
+   connected:()=>cl.connected,
+   onConnection:()=>()=>{},
+   leave:()=>{clearInterval(hb);try{cl.publish(mine,"",{retain:true,qos:1},()=>cl.end())}catch(e){}}
+  };
+  res(api);
+ });
+}
+let joining=false;
+async function goOnline(host,code){
+ if(joining)return;joining=true;$("startbtn").disabled=$("joinbtn").disabled=true;
+ try{await goOnline2(host,code)}finally{joining=false;$("startbtn").disabled=$("joinbtn").disabled=false}
+}
+async function goOnline2(host,code){
+ onst("Ansluter …");
+ try{
+  await leaveOnline();
+  let nr;
+  for(let i=0;;i++){
+   try{nr=await peerRoom(host,code);break}
+   catch(e){if(host&&e.code=="unavailable-id"&&i<4){code=String(1000+Math.floor(Math.random()*9000));continue}throw e}
+  }
+  const name=clean($("n1").value);
+  try{localStorage.setItem("kartspel",JSON.stringify({names:[name,$("n2").value]}))}catch(e){}
+  ON={nr,host,code,me:host?0:1,name,cfg:host?makeCfg():null,cfgId:null};
+  await nr.presence({code,name,cfg:ON.cfg,g:null,ready:null});
+  ON.off=nr.onPeers(sync);
+  ON.offc=nr.onConnection(c=>{if(!c&&ON&&ON.cfgId)setTimeout(()=>{if(ON&&!ON.nr.connected())$("turnsub").textContent="Anslutningen bröts, försöker igen …"},2000)});
+  onst("");
+  phase="lobby";
+  $("setup").classList.remove("on");
+  $("hoTitle").textContent=host?"Väntar på din kompis":"Ansluter till spelet";
+  $("hoText").textContent=host?"Be din kompis öppna samma webbadress, välja Online och skriva in den här koden:":`Väntar på spelet med kod ${code} …`;
+  $("hoCode").hidden=!host;$("hoCode").textContent=code;
+  $("hoGo").textContent="Avbryt";
+  $("handoff").classList.add("on");
+  sync();
+ }catch(e){
+  const c=e&&e.code;
+  onst(c=="peer-unavailable"?`Hittade inget spel med koden ${code}. Kontrollera koden och att din kompis har skapat spelet.`:
+   c=="full"?"Det spelet har redan två spelare.":
+   c=="ingen-server"?"Kunde inte nå onlineservern. Kontrollera internetanslutningen och försök igen.":
+   "Det gick inte att ansluta"+(c?` (${c})`:"")+". Kontrollera nätverket och försök igen.");
+  ON=null}
+}
+async function leaveOnline(){
+ if(!ON)return;const o=ON;ON=null;
+ try{o.off&&o.off();o.nr.leave()}catch(e){}
+ $("hoCode").hidden=true;$("hoGo").textContent="Jag är redo";
+}
+function startOnline(cfg){
+ ON.cfgId=cfg.id;
+ const o=oppPeer(),opp=o?clean(o.presence.name):"Kompis";
+ S.names=ON.host?[ON.name,opp]:[opp,ON.name];
+ S.map=cfg.map;if(cfg.map!=MODE)setMap(cfg.map);
+ const L=LIST(cfg.map);if(cfg.map=="world")prepWorld().catch(()=>{});
+ G={round:0,list:cfg.ids.map(i=>L[i]),wins:[0,0],tot:[0,0],hist:[],guess:[null,null],order:[0,1],step:0};
+ ON.nr.presence({g:null,ready:null}).catch(()=>{});
+ for(const id of ["setup","end","handoff"])$(id).classList.remove("on");
+ $("hoCode").hidden=true;$("hoGo").textContent="Jag är redo";
+ renderScore();newRound();
+}
+function sync(){
+ if(!ON)return;
+ const o=oppPeer();
+ if(!o){
+  if(ON.cfgId&&phase!="end"){$("turnsub").textContent="Din kompis har tappat anslutningen …"}
+  return;
+ }
+ const op=o.presence;
+ const cfg=ON.host?ON.cfg:validCfg(op.cfg);
+ if(!cfg)return;
+ if(cfg.id!==ON.cfgId){if(ON.host&&ON.cfgId&&phase!="end")return;startOnline(cfg);return}
+ const opi=1-ON.me;
+ if(o.presence.name&&clean(op.name)!==S.names[opi]){S.names[opi]=clean(op.name);renderScore()}
+ const gg=op.g;
+ if(phase=="wait"&&gg&&gg.id===ON.cfgId&&gg.r===G.round&&isFinite(gg.la)&&isFinite(gg.lo)&&Math.abs(gg.la)<=90&&Math.abs(gg.lo)<=180){
+  const [x,y]=proj([gg.lo,gg.la]);
+  G.guess[opi]={x,y,i:opi,ll:[gg.la,gg.lo]};
+  reveal();return;
+ }
+ if(phase=="wait")$("turnsub").textContent=`Väntar på att ${S.names[opi]} låser sin gissning`;
+ const rd=op.ready;
+ if(phase=="waitnext"&&rd&&rd.id===ON.cfgId&&rd.r>=G.round){
+  G.round++;
+  if(G.round>=G.list.length)end();else newRound();
+ }
+}
+function onlineGo(){
+ const opi=1-ON.me;
+ if(phase=="guess"&&pin){
+  G.guess[ON.me]=pin;phase="wait";
+  ON.nr.presence({g:{id:ON.cfgId,r:G.round,la:+pin.ll[0].toFixed(5),lo:+pin.ll[1].toFixed(5)}}).catch(()=>{});
+  $("go").disabled=true;$("go").textContent=`Väntar på ${S.names[opi]} …`;
+  $("turntxt").textContent="Din gissning är låst";$("turnsub").textContent=`Väntar på att ${S.names[opi]} låser sin gissning`;
+  $("hintmap").style.display="none";
+  sync();
+ }else if(phase=="reveal"){
+  phase="waitnext";
+  ON.nr.presence({ready:{id:ON.cfgId,r:G.round}}).catch(()=>{});
+  $("go").disabled=true;$("go").textContent=`Väntar på ${S.names[opi]} …`;
+  sync();
+ }
+}
+$("joinbtn").onclick=()=>{
+ const c=$("code").value.replace(/\D/g,"");
+ if(c.length!=4){onst("Koden har fyra siffror.");$("code").focus();return}
+ goOnline(false,c);
+};
+$("code").addEventListener("keydown",e=>{if(e.key=="Enter"){e.preventDefault();$("joinbtn").click()}});
+function drawer(open){
+ $("bot").classList.toggle("open",open);$("drawer").setAttribute("aria-expanded",open);
+ $("drlbl").textContent=open?"Dölj ▼":"Visa ▲";
+}
+$("drawer").onclick=()=>drawer(!$("bot").classList.contains("open"));
+function renderScore(){
+ $("drsc").innerHTML=`<i style="background:var(--p1)"></i>${esc(S.names[0])} <b>${G.wins[0]}</b> – <b>${G.wins[1]}</b> ${esc(S.names[1])}<i style="background:var(--p2)"></i>`;
+ const lead=G.wins[0]==G.wins[1]?-1:G.wins[0]>G.wins[1]?0:1;
+ $("players").innerHTML=[0,1].map(i=>`<div class="pc${lead==i?" lead":""}"><div class="n"><i style="background:${COL[i]}"></i>${esc(S.names[i])}</div><div class="s">${G.wins[i]}</div><div class="k">${fmt(G.tot[i])} km totalt</div></div>`).join("");
+ $("hist").innerHTML=G.hist.length?`<h3>Rundor</h3><ol>`+G.hist.map((h,n)=>`<li><span>${n+1}. ${esc(h.city)}</span>${h.d.map((x,i)=>`<span class="${h.w==i?"w":""}" style="${h.w==i?"color:"+COL[i]:""}">${fmt(x)} km</span>`).join("")}</li>`).join("")+`</ol>`:"";
+}
+function end(){
+ phase="end";
+ let w=G.wins[0]>G.wins[1]?0:G.wins[1]>G.wins[0]?1:G.tot[0]<G.tot[1]?0:G.tot[1]<G.tot[0]?1:-1;
+ const tie=G.wins[0]==G.wins[1];
+ $("endcard").innerHTML=`<h2>${w<0?"Helt jämnt!":esc(S.names[w])+" vinner!"}</h2>
+ <p>${tie&&w>=0?"Lika många rundvinster, så den totala sträckan avgjorde.":"Flest vunna rundor vinner. Vid lika avgör den totala sträckan."}</p>
+ <div class="players">${[0,1].map(i=>`<div class="pc${w==i?" lead":""}"><div class="n"><i style="background:${COL[i]}"></i>${esc(S.names[i])}</div><div class="final">${G.wins[i]}</div><div class="k">${fmt(G.tot[i])} km totalt · ${fmt(G.tot[i]/G.hist.length)} km i snitt</div></div>`).join("")}</div>
+ <div class="row"><button class="ghost" id="again2">Ändra inställningar</button><button id="again">Spela igen</button></div>`;
+ $("end").classList.add("on");
+ $("again").onclick=start;
+ $("again2").onclick=()=>{$("end").classList.remove("on");$("setup").classList.add("on")};
+ if(ON){
+  $("again2").textContent="Lämna spelet";
+  $("again2").onclick=()=>{leaveOnline();$("end").classList.remove("on");$("setup").classList.add("on")};
+  if(ON.host)$("again").onclick=()=>{ON.cfg=makeCfg();ON.nr.presence({cfg:ON.cfg,g:null,ready:null}).catch(()=>{});startOnline(ON.cfg)};
+  else{$("again").disabled=true;$("again").textContent=`${S.names[0]} startar nästa spel`}
+ }
+ $("go").disabled=true;
+}
+function seg(id,key){
+ const el=$(id);
+ el.onclick=e=>{const b=e.target.closest("button");if(!b)return;for(const x of el.children)x.setAttribute("aria-pressed",x==b);S[key]=isNaN(+b.dataset.v)?b.dataset.v:+b.dataset.v};
+}
+seg("segM","map");
+$("segM").addEventListener("click",()=>{if(S.map=="eu")loadEU();if(S.map=="world"){loadWorld();prepWorld().catch(()=>{})}$("worldhint").hidden=S.map!="world"});seg("segP","play");
+$("segP").addEventListener("click",()=>{
+ const on=S.play=="online";
+ $("onl").hidden=!on;$("n2w").hidden=!on?false:true;
+ $("n1l").textContent=on?"Ditt namn":"Spelare 1";
+ $("startbtn").textContent=on?"Skapa onlinespel":"Starta spelet";
+ $("namerow").style.gridTemplateColumns=on?"1fr":"";
+ onst("");
+});
+seg("segR","rounds");seg("segL","level");
+try{const s=JSON.parse(localStorage.getItem("kartspel")||"null");if(s&&Array.isArray(s.names)){$("n1").value=s.names[0];$("n2").value=s.names[1]}}catch(e){}
+$("setupform").onsubmit=async e=>{
+ e.preventDefault();
+ if(S.map=="world"){
+  const b=$("startbtn"),t=b.textContent;b.disabled=true;b.textContent="Hämtar bilder …";
+  try{await prepWorld()}catch(err){b.disabled=false;b.textContent=t;onst("Bilderna kunde inte hämtas från Wikipedia. Kontrollera internetanslutningen och försök igen.");return}
+  b.disabled=false;b.textContent=t;onst("");
+ }
+ if(S.play=="online"){goOnline(true,String(1000+Math.floor(Math.random()*9000)));return}
+ S.names=[$("n1").value.trim()||"Spelare 1",$("n2").value.trim()||"Spelare 2"];
+ try{localStorage.setItem("kartspel",JSON.stringify({names:S.names}))}catch(e){}
+ start();
+};
+document.addEventListener("keydown",e=>{if(e.key=="Enter"&&!$("go").disabled&&(phase=="guess"||phase=="reveal")&&document.activeElement.tagName!="INPUT"){e.preventDefault();$("go").click()}});
+G={wins:[0,0],tot:[0,0],hist:[]};renderScore();
+$("turntxt").textContent="Ställ in spelet";$("turnsub").textContent="Välj namn, antal rundor och svårighet";
+(async()=>{
+ const st=$("loadst");
+ try{
+  const r=await fetch("../data/sverige.json");if(!r.ok)throw 0;
+  const rd=r.body.getReader();const parts=[];let n=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;st.textContent=`Laddar detaljerad karta … ${Math.round(n/1024)} kB`}
+  const j=JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+  SWE=j.swe;NB=j.nb;LAKES=j.lakes;BORD=j.bord;
+  st.textContent="";
+  if(MODE=="se"&&phase=="setup")setMap("se");else if(MODE=="se"){const tr=d3.zoomTransform(svg.node());setMap("se");svg.call(zoom.transform,tr)}
+ }catch(e){st.textContent="Kartan kunde inte laddas. Ladda om sidan."}
+})();
+}
+</script>
+</body>
+</html>

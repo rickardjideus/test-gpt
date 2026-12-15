@@ -1,18 +1,22 @@
-# Var ligger staden?
+# Närmast vinner
 
-Ett kartspel för två spelare. En ort i Sverige eller en huvudstad i Europa visas, och båda sätter en nål där de tror att den ligger. Den som hamnar närmast i kilometer vinner rundan.
+Ett geografispel där man sätter en nål där man tror att en plats ligger. Den som kommer närmast vinner etappen, och varje gissning ger 0–100 poäng efter avståndet.
 
-- **Samma skärm:** spelarna turas om på en enhet.
-- **Online:** en spelare skapar ett spel och får en fyrsiffrig kod. Den andra öppnar samma adress, väljer Online och skriver in koden. Ingen inloggning behövs.
+- **Resmål:** Sverige, Europa och Världen i bild (foton av landmärken på en jordglob).
+- **Spellägen:** ensam, två på samma skärm eller online med en fyrsiffrig kod.
+- **Frågebanker:** duellerna (samma skärm och online) och ensamläget har var sin bank utan gemensamma platser, så att man inte kan träna på duellernas destinationer.
 
-Onlineläget skickar spelarnas drag via en publik MQTT-server (HiveMQ, med EMQX och Mosquitto som reserv). Det fungerar genom alla vanliga nät, även mobilnät och jobbnät. Varje spelare delar bara sitt namn, sin låsta gissning och om den är redo för nästa ort. Servern är öppen, så skicka inget hemligt som spelarnamn.
+Onlineläget skickar spelarnas drag via en publik MQTT-server (HiveMQ, med EMQX och Mosquitto som reserv). Varje spelare delar bara sitt namn, sin låsta gissning och om den är redo för nästa etapp. Startsidan visar anonymt hur många som har spelet öppet och vilka onlineresor som väntar på en medresenär. Servern är öppen, så skicka inget hemligt som spelarnamn.
 
 ## Filer
 
-- `index.html`: hela spelet.
-- `data/sverige.json`: detaljerad Sverigekarta, med kustlinje från OpenStreetMap via geo-maps och landskapsgränser från perliedman/svenska-landskap.
+- `index.html`, `style.css`, `app.js`: spelet (version 2.0).
+- `places.js`: destinationer och fakta. Nya duellplatser läggs alltid sist i sina listor, eftersom onlinespelet skickar index i listan.
+- `data/`: kartor. Sverigekartan har kustlinje från OpenStreetMap via geo-maps och landskapsgränser från perliedman/svenska-landskap. Europa- och världskartan kommer från Natural Earth.
+- `original/`: den första versionen av spelet, som inte längre uppdateras.
+- `v2/`: skickar vidare till huvudadressen, så att gamla länkar fungerar.
 
-Europakartan kommer från Natural Earth.
+Foton i Världen i bild hämtas från Wikipedia och Wikimedia Commons när spelet körs, med fotograf och licens angivna.
 
 ## Publicera med GitHub Pages
 

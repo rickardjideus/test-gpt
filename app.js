@@ -11,7 +11,7 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()
 const clean=s=>String(s||"").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e]/g,"").trim().slice(0,16);
 const RM=matchMedia("(prefers-reduced-motion: reduce)");
 const MOB=matchMedia("(max-width:899px)");
-const DATA="../data/";
+const DATA="data/";
 const COLV=["#E87850","#47C5B5"];
 const MAPNAME={se:"Sverige",eu:"Europa",world:"Världen"};
 const RESA={se:"Sverigeresan",eu:"Europaresan",world:"Jorden runt"};
@@ -22,7 +22,7 @@ const LVN={1:"Turisten",2:"Upptäckaren",3:"Kartografen"};
 const LS="narmast-vinner-v2";
 let PREF={};try{PREF=JSON.parse(localStorage.getItem(LS)||"{}")||{}}catch(e){PREF={}}
 const savePref=()=>{try{localStorage.setItem(LS,JSON.stringify(PREF))}catch(e){}};
-let S={names:[PREF.n1||"Spelare 1",PREF.n2||"Spelare 2"],rounds:[5,10,15].includes(PREF.rounds)?PREF.rounds:10,level:[1,2,3].includes(PREF.level)?PREF.level:2,map:["se","eu","world"].includes(PREF.map)?PREF.map:"se",play:PREF.play=="online"?"online":"local"};
+let S={names:[PREF.n1||"Spelare 1",PREF.n2||"Spelare 2"],rounds:[5,10,15].includes(PREF.rounds)?PREF.rounds:10,level:[1,2,3].includes(PREF.level)?PREF.level:2,map:["se","eu","world"].includes(PREF.map)?PREF.map:"se",play:["online","solo"].includes(PREF.play)?PREF.play:"local"};
 
 // ---------- Ljud (Web Audio, inga ljudfiler) ----------
 const SND={on:PREF.sound!==false,ctx:null};
@@ -242,7 +242,7 @@ const strip=h=>{const d=document.createElement("div");d.innerHTML=String(h||"");
 async function wikiJSON(u){const r=await fetch(u);if(!r.ok)throw new Error("http "+r.status);return r.json()}
 function prepWorld(){
  return wP||(wP=(async()=>{
-  const titles=WORLD.map(w=>w[4]);const name={};
+  const ALLW=[...WORLD,...WORLD_SOLO],titles=ALLW.map(w=>w[4]);const name={};
   for(let i=0;i<titles.length;i+=50){
    const t=titles.slice(i,i+50);
    const j=await wikiJSON("https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&piprop=thumbnail|name&pithumbsize=1280&titles="+encodeURIComponent(t.join("|")));
@@ -262,7 +262,7 @@ function prepWorld(){
     meta[(nm[p.title]||p.title).replace(/^File:/,"").replace(/ /g,"_")]={mime:ii.mime,w:ii.width,artist:strip(em.Artist&&em.Artist.value).slice(0,80),lic:strip(em.LicenseShortName&&em.LicenseShortName.value),page:p.title};
    }
   }
-  for(const w of WORLD){
+  for(const w of ALLW){
    const n=name[w[4]];if(!n)continue;
    const m=meta[n.file.replace(/ /g,"_")];if(!m||!/jpe?g/.test(m.mime)||BADIMG.test(n.file)||m.w<500)continue;
    WIMG[w[4]]={src:n.src,artist:m.artist||"okänd fotograf",lic:m.lic,page:"https://commons.wikimedia.org/wiki/"+encodeURIComponent(m.page.replace(/ /g,"_"))};
@@ -296,33 +296,39 @@ $("lightbox").onclick=()=>$("lightbox").classList.remove("on");
 function preloadNext(){if(MODE!="world"||!G)return;const n=G.list[G.round+1];const im=n&&WIMG[n[4]];if(im){const i=new Image();i.src=im.src}}
 
 // ---------- Spelmotor ----------
-const LIST=m=>m=="se"?CITIES:m=="eu"?EUC:WORLD;
+// Duellbanken används på samma skärm och online. Ensamläget har en egen bank utan överlapp,
+// så att man inte kan träna på duellernas destinationer.
+const LIST=(m,solo)=>solo?(m=="se"?CITIES_SOLO:m=="eu"?EUC_SOLO:WORLD_SOLO):(m=="se"?CITIES:m=="eu"?EUC:WORLD);
 let ON=null,G=null,phase="home",pin=null,FX=0,revealDone=false;
-function pool(level,map){
- let L=LIST(map);
- if(map=="world"){L=L.filter(c=>WIMG[c[4]]);if(level==1)return L.filter(c=>c[3]==1);if(level==2)return L.filter(c=>c[3]<=2);return L.filter(c=>c[3]>=2)}
+function pool(level,map,solo){
+ let L=LIST(map,solo);
+ if(map=="world")L=L.filter(c=>WIMG[c[4]]);
  if(level==1)return L.filter(c=>c[3]==1);
- if(level==2)return map=="se"?L.filter(c=>c[3]<=2):L.slice();
+ if(level==2)return L.filter(c=>c[3]<=2);
  return L.filter(c=>c[3]>=2);
 }
-const newGame=(list,map,level)=>({round:0,list,map,level,rounds:list.length,wins:[0,0],shown:[0,0],tot:[0,0],hist:[],guess:[null,null],order:[0,1],step:0});
+const newGame=(list,map,level,solo)=>{document.body.classList.toggle("solo",!!solo);return {round:0,list,map,level,solo:!!solo,np:solo?1:2,rounds:list.length,wins:[0,0],pts:[0,0],shown:[0,0],tot:[0,0],hist:[],guess:[null,null],order:[0,1],step:0}};
 function start(){
  if(S.map!=MODE)setMap(S.map);
- const p=shuffle(pool(S.level,S.map).slice());
- G=newGame(p.slice(0,Math.min(S.rounds,p.length)),S.map,S.level);
+ const solo=S.play=="solo";
+ const p=shuffle(pool(S.level,S.map,solo).slice());
+ G=newGame(p.slice(0,Math.min(S.rounds,p.length)),S.map,S.level,solo);
  screen(null);newRound();
 }
 const cur=()=>G.order[G.step];
 const AWN=["Mitt i prick!","Mästarkartograf","På rätt spår","Bra lokalsinne","Vilse på äventyr"];
 const AWT={se:[5,20,50,120],eu:[15,60,180,450],world:[50,250,800,2000]};
 const award=(map,d)=>{const t=AWT[map]||AWT.se;let i=0;while(i<4&&d>t[i])i++;return i};
-const qText=m=>m=="world"?"Var är fotot taget?":m=="eu"?"Var på kartan ligger huvudstaden?":"Var på kartan ligger orten?";
+// Poäng efter avstånd: 100 för en fullträff, sedan avtar poängen mjukt. Skalan är anpassad efter kartans storlek.
+const PD={se:120,eu:350,world:1500};
+const points=(map,d)=>Math.max(0,Math.min(100,Math.round(100*Math.exp(-d/(PD[map]||PD.se)))));
+const qText=m=>m=="world"?"Var är fotot taget?":m=="eu"?"Var på kartan ligger staden?":"Var på kartan ligger platsen?";
 
 function newRound(){
  FX++;revealDone=false;
  document.body.classList.remove("revealed");
  closeSheet();$("plaque").classList.remove("on");
- G.order=G.round%2?[1,0]:[0,1];G.step=0;G.guess=[null,null];pin=null;
+ G.order=G.solo||G.round%2==0?[0,1]:[1,0];G.step=0;G.guess=[null,null];pin=null;
  OV={pins:[],tgt:null,prog:0,showTgt:false};drawOverlay();
  const c=G.list[G.round];
  $("qeye").textContent=MODE=="world"?"Bildfråga":"Nästa destination";
@@ -330,7 +336,9 @@ function newRound(){
  else{$("qname").hidden=false;setDest(c[0]);$("qsub").textContent=qText(MODE);showPhoto(null)}
  renderHeader();renderLog();
  resetZoom(0);
- if(ON){phase="guess";setTurn();renderOpp()}else handoff();
+ if(ON){phase="guess";setTurn();renderOpp()}
+ else if(G.solo){phase="guess";screen(null);setTurn()}
+ else handoff();
 }
 function setDest(name){
  const el=$("qname");el.textContent=name;el.classList.toggle("long",name.length>14);
@@ -381,7 +389,7 @@ $("go").onclick=()=>{
  if(ON){onlineGo();return}
  if(phase=="guess"&&pin){
   G.guess[cur()]=pin;sfx.lock();buzz(18);
-  if(G.step==0){G.step=1;handoff()}else reveal();
+  if(G.step==0&&!G.solo){G.step=1;handoff()}else reveal();
  }else if(phase=="reveal"&&revealDone){sfx.ui();next()}
 };
 function next(){G.round++;if(G.round>=G.list.length)end();else newRound()}
@@ -390,13 +398,14 @@ function next(){G.round++;if(G.round>=G.list.length)end();else newRound()}
 function reveal(){
  phase="reveal";revealDone=false;
  const c=G.list[G.round],t=[c[1],c[2]];
- const d=G.guess.map(p=>km(p.ll,t));
- const w=d[0]<d[1]?0:d[1]<d[0]?1:-1;
- if(w>=0)G.wins[w]++;
- G.tot[0]+=d[0];G.tot[1]+=d[1];
+ const d=G.guess.slice(0,G.np).map(p=>km(p.ll,t));
+ const pt=d.map(x=>points(G.map,x));
+ const w=G.solo?0:d[0]<d[1]?0:d[1]<d[0]?1:-1;
+ if(!G.solo&&w>=0)G.wins[w]++;
+ d.forEach((x,i)=>{G.tot[i]+=x;G.pts[i]+=pt[i]});
  const aw=d.map(x=>award(G.map,x));
- G.hist.push({city:c[0],ll:t,d,w,aw});
- revealFx(c,d,w,aw);
+ G.hist.push({city:c[0],ll:t,d,p:pt,w,aw});
+ revealFx(c,d,w,aw,pt);
 }
 function animate(dur,fn,tok,ease){
  if(RM.matches||!dur){fn(1);return}
@@ -405,17 +414,17 @@ function animate(dur,fn,tok,ease){
  requestAnimationFrame(step);
 }
 const later=(ms,fn,tok)=>{if(RM.matches){fn();return}setTimeout(()=>{if(tok===FX)fn()},ms)};
-function revealFx(c,d,w,aw){
+function revealFx(c,d,w,aw,pt){
  const tok=++FX,rm=RM.matches;
  document.body.classList.add("revealed");
  hintMap("");$("go").disabled=true;goLabel(null,"Avslöjar …");
- $("turn").style.setProperty("--tc","#E8B85A");$("turntxt").textContent="Gissningarna är låsta";
+ $("turn").style.setProperty("--tc","#E8B85A");$("turntxt").textContent=G.solo?"Din gissning är låst":"Gissningarna är låsta";
  $("hint").textContent="Håll i hatten …";
  if(!rm)sfx.suspense();
  const t=[c[1],c[2]];
- OV={pins:G.guess.map((p,i)=>({i,key:"p"+i,ini:(S.names[i]||"?").charAt(0).toUpperCase(),ll:p.ll,drop:rm?1:0,label:null})),tgt:{key:"t",ll:t,name:c[0]},prog:0,showTgt:rm};
+ OV={pins:G.guess.slice(0,G.np).map((p,i)=>({i,key:"p"+i,ini:(S.names[i]||"?").charAt(0).toUpperCase(),ll:p.ll,drop:rm?1:0,label:null})),tgt:{key:"t",ll:t,name:c[0]},prog:0,showTgt:rm};
  drawOverlay();
- buildSheet(c,d,w,aw);
+ buildSheet(c,d,w,aw,pt);
  fitAll(rm?0:1000);
  // 1. nålarna landar
  OV.pins.forEach((p,k)=>later(350+k*170,()=>animate(420,u=>{p.drop=u;drawOverlay()},tok,d3.easeBounceOut),tok));
@@ -432,15 +441,15 @@ function revealFx(c,d,w,aw){
  // 4. vinnaren och poängställningen
  later(2750,()=>{
   OV.prog=1;OV.pins.forEach(p=>{p.label=fmt(d[p.i])+" km"});drawOverlay();
-  plaque(w,d);
-  if(w>=0){sfx.win();buzz([30,50,70])}else{sfx.tie();buzz(30)}
+  plaque(w,aw,pt);
   const bestTier=Math.min(...aw);
+  if(G.solo?aw[0]<=2:w>=0){sfx.win();buzz([30,50,70])}else{sfx.tie();buzz(30)}
   if(w>=0&&bestTier<=1)confetti([COLV[w],"#E8B85A","#F4EBD8"],bestTier==0?260:140);
-  later(700,()=>{G.shown=G.wins.slice();renderHeader(w);if(w>=0)sfx.score()},tok);
+  later(700,()=>{G.shown=G.pts.slice();renderHeader("all");sfx.score()},tok);
   // På mobil får skylten synas klart innan resultatarket glider upp (annars täcker de varandra).
   if(MOB.matches&&!rm)later(1500,()=>{openSheet();countSheet(d,tok)},tok);else{openSheet();countSheet(d,tok)}
   revealDone=true;
-  $("turntxt").textContent=w<0?"Oavgjort – ingen poäng":`${S.names[w]} tar etappen`;
+  $("turntxt").textContent=G.solo?`+${pt[0]} poäng`:w<0?"Exakt lika nära!":`${S.names[w]} tar etappen`;
   $("turn").style.setProperty("--tc",w<0?"#E8B85A":COLV[w]);
   $("hint").textContent=G.round+1>=G.list.length?"Det var sista etappen.":"Nästa destination väntar.";
   const last=G.round+1>=G.list.length;
@@ -448,11 +457,11 @@ function revealFx(c,d,w,aw){
   if(!ON)$("go").focus({preventScroll:true});
   renderLog();
  },tok);
- if(rm){G.shown=G.wins.slice();renderHeader()}
+ if(rm){G.shown=G.pts.slice();renderHeader()}
 }
-function plaque(w,d){
+function plaque(w,aw,pt){
  const el=$("plaque");
- el.innerHTML=w<0?`<small>Etapp ${G.round+1}</small><b>Oavgjort!</b>`:`<small>Etapp ${G.round+1}</small><b>${esc(S.names[w])} var närmast!</b>`;
+ el.innerHTML=G.solo?`<small>Etapp ${G.round+1} · +${pt[0]} poäng</small><b>${AWN[aw[0]]}</b>`:w<0?`<small>Etapp ${G.round+1}</small><b>Exakt lika nära!</b>`:`<small>Etapp ${G.round+1}</small><b>${esc(S.names[w])} var närmast!</b>`;
  el.style.borderColor=w<0?"#E8B85A":COLV[w];
  el.classList.remove("on");void el.offsetWidth;el.classList.add("on");
  clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("on"),MOB.matches?1600:2500);
@@ -497,13 +506,13 @@ function fitAll(dur){
 const TROPHY='<svg viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 0 1-10 0z M7 6H4a3 3 0 0 0 3 4 M17 6h3a3 3 0 0 1-3 4 M12 13v4 M8 20h8 M9.5 17h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 const BOOK='<svg class="fico" viewBox="0 0 48 48"><path d="M8 10c6-2 12-1 16 3 4-4 10-5 16-3v28c-6-2-12-1-16 3-4-4-10-5-16-3z M24 13v28" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 function factFor(c){return MODE=="se"?FACTS[c[0]]:MODE=="eu"?FACTS_EU[c[0]]:c[5]}
-function buildSheet(c,d,w,aw){
+function buildSheet(c,d,w,aw,pt){
  const fact=factFor(c),im=MODE=="world"?WIMG[c[4]]:null;
- const win=w<0?"Oavgjort!":`${esc(S.names[w])} var närmast!`;
- const tallyA=G.wins[0],tallyB=G.wins[1];
+ const win=G.solo?AWN[aw[0]]:w<0?"Exakt lika nära!":`${esc(S.names[w])} var närmast!`;
+ const tallyA=G.pts[0],tallyB=G.pts[1],P=G.solo?[0]:[0,1];
  $("sheetin").innerHTML=`<div class="rhead"><div class="eyebrow">${TROPHY}Etapp ${G.round+1} · Resultat</div><h2>${win}</h2></div>
- <div class="rcards">${[0,1].map(i=>`<div class="rc${w==i?" win":""}" style="--pc:${COLV[i]}"><div class="rn">${esc(S.names[i])}</div><div class="rk"><span data-km="${i}">0</span> km</div><div class="rp">${w==i?"+1 poäng":w<0?"Delad etapp":"0 poäng"}</div><div class="award t${aw[i]}">${AWN[aw[i]]}</div></div>`).join("")}</div>
- <div class="rtally" aria-label="Ställning ${tallyA} mot ${tallyB}"><span class="a">${tallyA}</span><span class="d">–</span><span class="b">${tallyB}</span></div>
+ <div class="rcards${G.solo?" one":""}">${P.map(i=>`<div class="rc${w==i&&!G.solo?" win":""}" style="--pc:${COLV[i]}"><div class="rn">${esc(S.names[i])}</div><div class="rk"><span data-km="${i}">0</span> km</div><div class="rp">+${pt[i]} poäng</div>${G.solo?"":`<div class="award t${aw[i]}">${AWN[aw[i]]}</div>`}</div>`).join("")}</div>
+ ${G.solo?`<div class="rtally one">Totalt <span class="a">${tallyA}</span> poäng <span class="d">av ${(G.round+1)*100}</span></div>`:`<div class="rtally" aria-label="Poängställning ${tallyA} mot ${tallyB}"><span class="a">${tallyA}</span><span class="d">–</span><span class="b">${tallyB}</span></div>`}
  ${fact?`<div class="fact">${im?`<img class="fimg" src="${esc(im.src)}" alt="" onerror="this.remove()">`:BOOK}<div><b>Visste du att?</b><p>${esc(fact)}</p></div></div>`:""}`;
  const sh=$("sheet");sh.hidden=false;sh.classList.remove("open","min");setVars();
 }
@@ -541,11 +550,11 @@ function tick(){
 function renderHeader(bump){
  if(!G)return;
  for(const i of [0,1]){$("pn"+i).textContent=S.names[i];$("pv"+i).textContent=G.shown[i]}
- if(bump===0||bump===1){const el=$("pv"+bump);el.classList.remove("bump");void el.offsetWidth;el.classList.add("bump")}
+ for(const i of bump==="all"?(G.solo?[0]:[0,1]):[bump])if(i===0||i===1){const el=$("pv"+i);el.classList.remove("bump");void el.offsetWidth;el.classList.add("bump")}
  const n=G.list.length;
  $("stg").textContent=`Etapp ${Math.min(G.round+1,n)} av ${n}`;
  $("trip").textContent=`${MAPNAME[G.map]} · ${TRIP[n]||n+" etapper"}`;
- $("dots").innerHTML=G.list.map((_,i)=>{const h=G.hist[i];const done=h&&(i<G.round||(i==G.round&&revealDone));return `<i class="${done?(h.w<0?"wt":"w"+h.w):i==G.round?"now":""}"></i>`}).join("");
+ $("dots").innerHTML=G.list.map((_,i)=>{const h=G.hist[i];const done=h&&(i<G.round||(i==G.round&&revealDone));return `<i class="${done?(G.solo?(h.aw[0]<=2?"w0":"wt"):h.w<0?"wt":"w"+h.w):i==G.round?"now":""}"></i>`}).join("");
 }
 function renderLog(){
  if(!G)return;
@@ -556,24 +565,35 @@ function renderLog(){
 // ---------- Resedagboken ----------
 function end(){
  phase="end";FX++;closeSheet();document.body.classList.remove("revealed");
- const n=G.hist.length;
- let w=G.wins[0]>G.wins[1]?0:G.wins[1]>G.wins[0]?1:G.tot[0]<G.tot[1]?0:G.tot[1]<G.tot[0]?1:-1;
- const tie=G.wins[0]==G.wins[1];
- const st=[0,1].map(i=>{
+ const n=G.hist.length,solo=G.solo,P=solo?[0]:[0,1];
+ const w=solo?0:G.pts[0]>G.pts[1]?0:G.pts[1]>G.pts[0]?1:-1;
+ const st=P.map(i=>{
   const ds=G.hist.map(h=>h.d[i]);const bi=ds.indexOf(Math.min(...ds)),wi=ds.indexOf(Math.max(...ds));
   const bestAw=Math.min(...G.hist.map(h=>h.aw[i]));const cnt=G.hist.filter(h=>h.aw[i]==bestAw).length;
-  return {tot:G.tot[i],avg:G.tot[i]/n,best:ds[bi],bestC:G.hist[bi].city,worst:ds[wi],worstC:G.hist[wi].city,aw:bestAw,awc:cnt};
+  return {pts:G.pts[i],wins:G.wins[i],tot:G.tot[i],avg:G.tot[i]/n,best:ds[bi],bestC:G.hist[bi].city,worst:ds[wi],worstC:G.hist[wi].city,aw:bestAw,awc:cnt};
  });
+ // Ensamläget: personligt rekord per karta, svårighet och längd
+ let rec=null;
+ if(solo){
+  const key=`${G.map}-${G.level}-${n}`;PREF.best=PREF.best&&typeof PREF.best=="object"?PREF.best:{};
+  const prev=+PREF.best[key]||0;rec={prev,isNew:G.pts[0]>prev};
+  if(rec.isNew){PREF.best[key]=G.pts[0];savePref()}
+ }
  const col=i=>`style="--pc:${COLV[i]};color:${COLV[i]}"`;
- const stat=(label,f)=>`<div class="stat"><div class="sl">${label}</div>${[0,1].map(i=>`<div class="sv" ${col(i)}>${f(st[i],i)}</div>`).join("")}</div>`;
+ const stat=(label,f)=>`<div class="stat${solo?" one":""}"><div class="sl">${label}</div>${P.map(i=>`<div class="sv" ${col(i)}>${f(st[i],i)}</div>`).join("")}</div>`;
+ const max=n*100;
+ const share=solo?G.pts[0]/max:0,verdict=share>=.8?"Mästerligt":share>=.6?"Strålande resa":share>=.4?"Bra jobbat":share>=.2?"Snyggt kämpat":"Vilket äventyr";
+ const head=solo?`<h2>${verdict}, ${esc(S.names[0])}!</h2>
+  <div class="sub">${RESA[G.map]} · ${n} destinationer · ${LVN[G.level]||""}</div>
+  <div class="fine rec${rec.isNew?" new":""}">${rec.isNew?(rec.prev?`Nytt personligt rekord! Förra rekordet var ${rec.prev} poäng.`:"Ditt första rekord på den här resan!"):`Ditt rekord på den här resan: ${rec.prev} poäng`}</div>`
+  :`<h2>${w<0?"Helt jämnt!":esc(S.names[w])+" vinner!"}</h2>
+  <div class="sub">${RESA[G.map]} · ${n} destinationer · ${LVN[G.level]||""}</div>`;
  $("diary").innerHTML=`<div class="dhead">
   <div class="kicker">Resedagboken</div><div class="fine" style="letter-spacing:.2em;text-transform:uppercase;font:600 12px var(--cond);margin-top:6px">Expeditionen är avslutad</div>
   ${medalSVG(w)}
-  <h2>${w<0?"Helt jämnt!":esc(S.names[w])+" vinner!"}</h2>
-  <div class="sub">${RESA[G.map]} · ${n} destinationer · ${LVN[G.level]||""}</div>
-  ${tie&&w>=0?`<div class="fine">Lika många vunna etapper, så den totala sträckan avgjorde.</div>`:""}
+  ${head}
  </div>
- <div class="dscore">${[0,1].map(i=>`<div style="--pc:${COLV[i]}"><div class="n">${esc(S.names[i])}</div><div class="v">${G.wins[i]}</div><div class="l">Vunna etapper</div></div>`).join("")}</div>
+ <div class="dscore${solo?" one":""}">${P.map(i=>`<div style="--pc:${COLV[i]}"><div class="n">${esc(S.names[i])}</div><div class="v">${G.pts[i]}</div><div class="l">${solo?`poäng av ${max} möjliga`:`poäng · ${G.wins[i]} ${G.wins[i]==1?"vunnen etapp":"vunna etapper"}`}</div></div>`).join("")}</div>
  <div class="dsec"><h3>Resan i siffror</h3>
   ${stat("Totalt avstånd från rätt svar",s=>fmt(s.tot)+" km")}
   ${stat("Genomsnittligt fel",s=>fmt(s.avg)+" km")}
@@ -582,14 +602,14 @@ function end(){
   ${stat("Finaste utmärkelse",s=>`${s.awc}×<small>${AWN[s.aw]}</small>`)}
  </div>
  <div class="dsec"><h3>Resrutten</h3><svg class="routemap" id="routemap" role="img" aria-label="Karta över resans destinationer"></svg></div>
- <div class="dsec"><h3>Etapp för etapp</h3><ul class="legs"><li class="hd"><span></span><span>Destination</span><span class="k">${esc(S.names[0])}</span><span class="k">${esc(S.names[1])}</span></li>${G.hist.map((h,k)=>`<li><span class="no">${k+1}</span><span class="nm">${esc(h.city)}${h.w>=0?`<small>${AWN[h.aw[h.w]]}</small>`:"<small>Oavgjort</small>"}</span>${h.d.map((x,i)=>`<span class="k${h.w==i?" w"+i:""}">${fmt(x)} km</span>`).join("")}</li>`).join("")}</ul></div>
- <div class="dact"><button class="cta big" id="again">Revansch!</button><div class="row2"><button class="ghost" id="newexp">Ny expedition</button><button class="ghost" id="share"><svg><use href="#i-share"/></svg>Dela resultatet</button></div></div>`;
+ <div class="dsec"><h3>Etapp för etapp</h3><ul class="legs${solo?" one":""}"><li class="hd"><span></span><span>Destination</span>${P.map(i=>`<span class="k">${esc(S.names[i])}</span>`).join("")}</li>${G.hist.map((h,k)=>`<li><span class="no">${k+1}</span><span class="nm">${esc(h.city)}<small>${solo?AWN[h.aw[0]]:h.w>=0?AWN[h.aw[h.w]]:"Exakt lika nära"}</small></span>${h.d.map((x,i)=>`<span class="k${h.w==i&&!solo?" w"+i:""}">${fmt(x)} km<small>+${h.p[i]} p</small></span>`).join("")}</li>`).join("")}</ul></div>
+ <div class="dact"><button class="cta big" id="again">${solo?"Spela igen":"Revansch!"}</button><div class="row2"><button class="ghost" id="newexp">Ny expedition</button><button class="ghost" id="share"><svg><use href="#i-share"/></svg>Dela resultatet</button></div></div>`;
  drawRoute();
  screen("end");$("end").scrollTop=0;
- if(!RM.matches){sfx.fanfare();if(w>=0)setTimeout(()=>confetti([COLV[w],"#E8B85A","#F4EBD8"],220),300)}
+ if(!RM.matches){sfx.fanfare();if(w>=0&&(!solo||rec.isNew||G.pts[0]>=max*.6))setTimeout(()=>confetti([COLV[w],"#E8B85A","#F4EBD8"],220),300)}
  $("again").onclick=()=>{sfx.ui();start()};
  $("newexp").onclick=()=>{sfx.ui();leaveOnline();G=null;phase="setup";screen("setup")};
- $("share").onclick=()=>shareCard(w,st);
+ $("share").onclick=()=>shareCard(w,st,rec);
  if(ON){
   $("newexp").textContent="Lämna resan";
   if(ON.host)$("again").onclick=()=>{sfx.ui();ON.cfg=makeCfg();ON.nr.presence({cfg:ON.cfg,g:null,ready:null}).catch(()=>{});startOnline(ON.cfg)};
@@ -621,7 +641,7 @@ function drawRoute(){
  gg.append("circle").attr("r",r).attr("fill",x=>x.w<0?"#E8B85A":COLV[x.w]).attr("stroke","#102D32").attr("stroke-width",r/5);
  gg.append("text").attr("text-anchor","middle").attr("dy",r*.38).attr("font-family","Barlow Condensed, sans-serif").attr("font-weight",700).attr("font-size",r*1.1).attr("fill","#102D32").text((x,k)=>k+1);
 }
-async function shareCard(w,st){
+async function shareCard(w,st,rec){
  sfx.ui();
  try{await document.fonts.ready}catch(e){}
  const c=document.createElement("canvas");c.width=1080;c.height=1350;const x=c.getContext("2d");
@@ -635,12 +655,18 @@ async function shareCard(w,st){
  x.fillStyle="#E8B85A";x.font="700 64px 'Barlow Condensed', sans-serif";x.letterSpacing="24px";x.fillText("VINNER",552,405);x.letterSpacing="0px";
  x.fillStyle="#a9b9b4";x.font="600 30px 'Barlow Condensed', sans-serif";x.fillText(`RESEDAGBOKEN · ${RESA[G.map].toUpperCase()} · ${G.hist.length} DESTINATIONER`,540,470);
  x.fillStyle="#E8B85A";x.font="800 76px Fraunces, Georgia, serif";
- const title=w<0?"Helt jämnt!":S.names[w]+" vinner!";let fs=76;while(x.measureText(title).width>940&&fs>40){fs-=4;x.font=`800 ${fs}px Fraunces, Georgia, serif`}x.fillText(title,540,600);
- [0,1].forEach(i=>{const X=i?760:320;x.fillStyle=COLV[i];x.font="700 40px 'Barlow Condensed', sans-serif";x.fillText(S.names[i].toUpperCase(),X,710);x.font="700 170px 'Barlow Condensed', sans-serif";x.fillText(String(G.wins[i]),X,870);
-  x.font="600 40px 'Barlow Condensed', sans-serif";x.fillText(`${fmt(st[i].avg)} km i snitt`,X,950);x.fillStyle="#a9b9b4";x.font="500 30px Barlow, sans-serif";x.fillText(`Bästa: ${fmt(st[i].best)} km (${st[i].bestC})`.slice(0,40),X,1000)});
+ const title=G.solo?`${S.names[0]}: ${G.pts[0]} poäng`:w<0?"Helt jämnt!":S.names[w]+" vinner!";let fs=76;while(x.measureText(title).width>940&&fs>40){fs-=4;x.font=`800 ${fs}px Fraunces, Georgia, serif`}x.fillText(title,540,600);
+ if(G.solo){
+  const n=G.hist.length;x.fillStyle=COLV[0];x.font="700 220px 'Barlow Condensed', sans-serif";x.fillText(String(G.pts[0]),540,880);
+  x.font="600 44px 'Barlow Condensed', sans-serif";x.fillText(`POÄNG AV ${n*100} MÖJLIGA`,540,950);
+  x.fillStyle="#a9b9b4";x.font="500 32px Barlow, sans-serif";x.fillText(`${fmt(st[0].avg)} km i snitt · bästa ${fmt(st[0].best)} km (${st[0].bestC})`.slice(0,60),540,1010);
+ }else{
+ [0,1].forEach(i=>{const X=i?760:320;x.fillStyle=COLV[i];x.font="700 40px 'Barlow Condensed', sans-serif";x.fillText(S.names[i].toUpperCase(),X,710);x.font="700 170px 'Barlow Condensed', sans-serif";x.fillText(String(G.pts[i]),X,870);
+  x.font="600 40px 'Barlow Condensed', sans-serif";x.fillText(`poäng · ${st[i].wins} etapper`,X,950);x.fillStyle="#a9b9b4";x.font="500 30px Barlow, sans-serif";x.fillText(`${fmt(st[i].avg)} km i snitt`,X,1000)});
  x.fillStyle="#a9b9b4";x.font="700 100px 'Barlow Condensed', sans-serif";x.fillText("–",540,860);
+ }
  x.fillStyle="rgba(244,235,216,.18)";x.fillRect(140,1080,800,2);
- x.fillStyle="#F4EBD8";x.font="500 38px Barlow, sans-serif";x.fillText("Två spelare. En värld. Vem kommer närmast?",540,1160);
+ x.fillStyle="#F4EBD8";x.font="500 38px Barlow, sans-serif";x.fillText(G.solo?"En värld. Hur nära kommer du?":"Två spelare. En värld. Vem kommer närmast?",540,1160);
  x.fillStyle="#E8B85A";x.font="600 30px 'Barlow Condensed', sans-serif";x.fillText(location.host+location.pathname.replace(/index\.html$/,""),540,1240);
  c.toBlob(async b=>{
   if(!b)return;
@@ -870,7 +896,7 @@ function startOnline(cfg){
  S.map=cfg.map;S.level=cfg.lv||S.level;
  if(cfg.map!=MODE)setMap(cfg.map);
  const L=LIST(cfg.map);if(cfg.map=="world")prepWorld().catch(()=>{});
- G=newGame(cfg.ids.map(i=>L[i]),cfg.map,cfg.lv||2);
+ G=newGame(cfg.ids.map(i=>L[i]),cfg.map,cfg.lv||2,false);
  ON.nr.presence({g:null,ready:null}).catch(()=>{});
  screen(null);
  toast(ON.host?`${opp} har gått ombord`:`Välkommen ombord, ${ON.name}`);
@@ -921,7 +947,7 @@ function sync(){
 function onlineGo(){
  const opi=1-ON.me;
  if(phase=="guess"&&pin){
-  G.guess[ON.me]=pin;phase="wait";sfx.lock();buzz(18);
+  G.guess[ON.me]={...pin,ll:[+pin.ll[0].toFixed(5),+pin.ll[1].toFixed(5)]};phase="wait";sfx.lock();buzz(18);
   ON.nr.presence({g:{id:ON.cfgId,r:G.round,la:+pin.ll[0].toFixed(5),lo:+pin.ll[1].toFixed(5)}}).catch(()=>{});
   $("go").disabled=true;goLabel("lock",`Väntar på ${S.names[opi]} …`);
   $("turntxt").textContent="Din gissning är låst";
@@ -955,9 +981,9 @@ function radio(id,key,after){
  el.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight"].includes(e.key))return;const bs=[...el.querySelectorAll("button[data-v]")];let i=bs.findIndex(b=>b.getAttribute("aria-checked")=="true");i=(i+(e.key=="ArrowRight"?1:-1)+bs.length)%bs.length;bs[i].click();bs[i].focus();e.preventDefault()});
 }
 function modeUI(){
- const on=S.play=="online";
- $("n2w").hidden=on;$("names").classList.toggle("one",on);$("pubw").hidden=!on;
- $("n1").previousElementSibling.textContent=on?"Ditt namn":"Spelare 1";
+ const on=S.play=="online",one=on||S.play=="solo";
+ $("n2w").hidden=one;$("names").classList.toggle("one",one);$("pubw").hidden=!on;
+ $("n1").previousElementSibling.textContent=one?"Ditt namn":"Spelare 1";
  $("setupst").textContent="";
 }
 function mapUI(){$("worldhint").hidden=S.map!="world";if(S.map=="eu")loadEU();if(S.map=="world"){prepWorld().catch(()=>{})}}
@@ -975,9 +1001,9 @@ $("setupform").onsubmit=async e=>{
  }
  sfx.ui();
  if(S.play=="online"){goOnline(true,String(1000+Math.floor(Math.random()*9000)));return}
- S.names=[clean($("n1").value)||"Spelare 1",clean($("n2").value)||"Spelare 2"];
+ S.names=[clean($("n1").value)||(S.play=="solo"?"Du":"Spelare 1"),clean($("n2").value)||"Spelare 2"];
  if(S.names[0]==S.names[1])S.names[1]+=" 2";
- PREF.n1=S.names[0];PREF.n2=S.names[1];savePref();
+ PREF.n1=S.names[0];if(S.play!="solo")PREF.n2=S.names[1];savePref();
  start();
 };
 $("code").addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,4)});

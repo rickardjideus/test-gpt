@@ -195,7 +195,7 @@ body.revealed .photo .zh{display:none}
 .classic{display:block;text-align:center;margin:14px auto 0;color:var(--mute);font-size:13px}
 
 /* Inställningar */
-.mode{display:grid;grid-template-columns:1fr 1fr;background:var(--green);border-radius:var(--r);padding:4px;border:1px solid var(--line)}
+.mode{display:grid;grid-template-columns:repeat(3,1fr);background:var(--green);border-radius:var(--r);padding:4px;border:1px solid var(--line)}
 .mode button{min-height:44px;border-radius:9px;font:600 15px var(--sans);color:var(--mute)}
 .mode button[aria-checked=true]{background:var(--green3);color:var(--cream);box-shadow:inset 0 0 0 1px var(--line2)}
 .names{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
@@ -398,3 +398,13 @@ body.revealed .photo .zh{display:none}
 .pubopt b{display:block;font:600 15px var(--sans);color:var(--cream)}
 .pubopt small{display:block;font-size:13px;line-height:1.35;color:var(--mute);margin-top:3px}
 @media (prefers-reduced-motion:reduce){.pz-n i{animation:none}}
+
+/* Ensamläget och poäng efter avstånd */
+body.solo .ps.p1{visibility:hidden}
+.rcards.one{grid-template-columns:1fr}
+.rtally.one{font-size:22px;color:var(--mute)}.rtally.one .a{font-size:30px;margin:0 4px}.rtally.one .d{margin:0}
+.stat.one{grid-template-columns:1fr}.stat.one .sl{grid-column:1}
+.dscore.one{grid-template-columns:1fr}
+.legs.one li{grid-template-columns:24px minmax(0,1fr) 96px}
+.legs .k small{display:block;font:500 11.5px var(--sans);color:var(--mute);letter-spacing:0}
+.dhead .rec{margin-top:8px}.dhead .rec.new{color:var(--gold);font-weight:600}
