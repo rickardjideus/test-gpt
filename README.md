@@ -33,6 +33,10 @@ Kvalitetssäkring och spelkänsla, utan ny design:
 - Kontrasten är justerad enligt WCAG AA.
 - Återställningspunkt för 2.0: grenen `release-2.0`.
 
+### Svårighetsgrader (december 2026)
+
+Nivåerna är kalibrerade efter hur kända platserna är på svenska Wikipedia: läsningar under 60 dagar och antal språkversioner av artikeln. Inom varje bank rangordnas platserna, och antalet per nivå är detsamma som tidigare (Europa, ensam: minst 15 lätta). Platser utan säker Wikipedia-träff behöll sin nivå. Kalibreringen kan göras om längre fram.
+
 ## Filer
 
 - `index.html`, `style.css`, `app.js`: spelet (version 2.0).
