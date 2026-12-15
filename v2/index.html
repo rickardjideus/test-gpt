@@ -96,6 +96,10 @@
   <p class="lead">Två spelare. En värld. Vem kommer närmast?</p>
   <button class="cta" id="bStart">Starta en expedition <span aria-hidden="true">→</span></button>
   <button class="ghost" id="bJoin">Anslut till en vän</button>
+  <div class="plaza" id="plaza" hidden>
+   <div class="pz-h"><span class="pz-t">Öppna resor just nu</span><span class="pz-n" id="pzn" aria-live="polite"></span></div>
+   <ul class="pz-l" id="pzl"></ul>
+  </div>
   <div class="coords" id="coords" aria-hidden="true">57°42′ N · 11°58′ E</div>
  </div>
  <a class="classic" href="../">Till originalversionen</a>
@@ -113,6 +117,7 @@
    <label class="nm p0"><span>Spelare 1</span><input id="n1" maxlength="16" autocomplete="off" enterkeyhint="next"></label>
    <label class="nm p1" id="n2w"><span>Spelare 2</span><input id="n2" maxlength="16" autocomplete="off" enterkeyhint="done"></label>
   </div>
+  <label class="pubopt" id="pubw" hidden><input type="checkbox" id="pub"><span><b>Visa resan i listan över öppna resor</b><small>Alla som har spelet öppet ser ditt namn och resmålet och kan hoppa på. Avmarkera för att bara bjuda in med kod.</small></span></label>
   <div class="cards" id="segM" role="radiogroup" aria-label="Resmål">
    <button type="button" role="radio" class="dcard" data-v="se" aria-checked="true">
     <svg class="poster" viewBox="0 0 120 150" aria-hidden="true">
@@ -198,6 +203,10 @@
   </div>
   <button type="submit" class="cta big" id="joinbtn">Gå ombord</button>
   <p class="status" id="joinst" aria-live="polite"></p>
+  <div class="plaza onpanel" id="plaza2" hidden>
+   <div class="pz-h"><span class="pz-t">Eller hoppa på en öppen resa</span><span class="pz-n" id="pzn2"></span></div>
+   <ul class="pz-l" id="pzl2"></ul>
+  </div>
  </form>
 </section>
 

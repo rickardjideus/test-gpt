@@ -665,9 +665,9 @@ function validCfg(c){
 function oppPeer(){return ON?ON.nr.peers().find(p=>!p.sameTab&&p.presence&&p.presence.code===ON.code&&typeof p.presence.name=="string")||null:null}
 const MQTT_URLS=window.MQTT_URLS||["wss://broker.hivemq.com:8884/mqtt","wss://broker.emqx.io:8084/mqtt","wss://test.mosquitto.org:8081"];
 const BASE="narmast-vinner/v2/";
-function connectOne(url){
+function connectOne(url,extra){
  return new Promise((res,rej)=>{
-  const cl=mqtt.connect(url,{clientId:"nv2-"+Math.random().toString(36).slice(2,12),clean:true,connectTimeout:7000,reconnectPeriod:3000,keepalive:30});
+  const cl=mqtt.connect(url,{clientId:"nv2-"+Math.random().toString(36).slice(2,12),clean:true,connectTimeout:7000,reconnectPeriod:3000,keepalive:30,...(extra||{})});
   const to=setTimeout(()=>{cl.end(true);rej("timeout")},8000);
   cl.once("connect",()=>{clearTimeout(to);res(cl)});
   cl.once("error",()=>{clearTimeout(to);cl.end(true);rej("error")});
@@ -717,6 +717,87 @@ function peerRoom(host,code){
   });
  });
 }
+
+// ---------- Öppna resor och räknare (anonym närvaro, egen anslutning) ----------
+// Varje öppen sida publicerar en kort, behållen närvaropost under narmast-vinner/v2/here/<slumpat id>.
+// Posten innehåller bara läge (meny/spelar) och, om värden valt det, den öppna resans kod, namn och resmål.
+// Brokern raderar posten via "sista viljan" när anslutningen bryts; gamla poster rensas också bort lokalt.
+const HERE=BASE+"here/",PZ_TTL=50000;
+const PZ={cl:null,uid:Math.random().toString(36).slice(2,12),seen:new Map(),last:"",ok:false};
+function pzOpen(o){
+ if(!o||typeof o!="object")return null;
+ const name=clean(o.name);
+ if(!/^\d{4}$/.test(String(o.code))||!name||!["se","eu","world"].includes(o.map)||![1,2,3].includes(o.lv)||![5,10,15].includes(o.n))return null;
+ return {code:String(o.code),name,map:o.map,lv:o.lv,n:o.n};
+}
+function pzMine(){
+ const st=G&&["handoff","guess","wait","reveal","waitnext"].includes(phase)?"play":"menu";
+ let open=null;
+ if(ON&&ON.host&&ON.pub&&ON.cfg&&!ON.cfgId&&phase=="lobby"&&!oppPeer())open={code:ON.code,name:ON.name,map:ON.cfg.map,lv:ON.cfg.lv,n:ON.cfg.ids.length};
+ return {st,open};
+}
+function pzPub(force){
+ if(!PZ.cl||!PZ.cl.connected)return;
+ const m=pzMine(),j=JSON.stringify(m);
+ if(!force&&j===PZ.last)return;
+ PZ.last=j;
+ try{PZ.cl.publish(HERE+PZ.uid,JSON.stringify({...m,t:Date.now()}),{retain:true,qos:0})}catch(e){}
+}
+function pzSync(){pzPub(false);pzRender()}
+function pzRender(){
+ const now=Date.now();
+ for(const [k,v] of PZ.seen)if(now-v.at>PZ_TTL)PZ.seen.delete(k);
+ const show=PZ.ok;
+ $("plaza").hidden=$("plaza2").hidden=!show;
+ if(!show)return;
+ const me=pzMine();
+ let n=1,playing=me.st=="play"?1:0;const open=[];
+ for(const [k,v] of PZ.seen){n++;if(v.d.st=="play")playing++;const o=pzOpen(v.d.open);if(o&&!(ON&&ON.code===o.code))open.push({...o,t:v.at})}
+ const seenCodes=new Set();
+ const list=open.sort((x,y)=>y.t-x.t).filter(o=>!seenCodes.has(o.code)&&seenCodes.add(o.code)).slice(0,6);
+ const cnt=`<i aria-hidden="true"></i><b>${n}</b> inne${playing?` · ${playing} spelar`:""}`;
+ const html=list.length?list.map(o=>`<li><span class="who">${esc(o.name)}<span class="rt">${esc(routeText(o.map,o.lv,o.n))}</span></span><button type="button" class="hop" data-code="${o.code}" aria-label="Hoppa på ${esc(o.name)}s resa">Hoppa på</button></li>`).join(""):
+  `<li class="empty">Inga öppna resor just nu. Starta en onlineresa så syns den här för andra.</li>`;
+ for(const [ne,le] of [["pzn","pzl"],["pzn2","pzl2"]]){
+  if($(ne).dataset.h!==cnt){$(ne).dataset.h=cnt;$(ne).innerHTML=cnt}
+  if($(le).dataset.h!==html){$(le).dataset.h=html;$(le).innerHTML=html}
+ }
+}
+function pzHop(code){
+ if(ON||joining)return;
+ sfx.ui();
+ $("code").value=code;phase="join";screen("join");
+ if(clean($("jn").value))goOnline(false,code);
+ else{$("joinst").textContent="Skriv ditt namn och tryck på Gå ombord.";setTimeout(()=>$("jn").focus(),60)}
+}
+for(const id of ["pzl","pzl2"])$(id).addEventListener("click",e=>{const b=e.target.closest("button.hop");if(b)pzHop(b.dataset.code)});
+async function plazaStart(){
+ if(!window.mqtt||typeof mqtt.connect!="function")return;
+ const will={topic:HERE+PZ.uid,payload:"",retain:true,qos:0};
+ for(const url of MQTT_URLS){try{PZ.cl=await connectOne(url,{will});break}catch(e){}}
+ const cl=PZ.cl;if(!cl)return;
+ cl.on("message",(tp,buf,pk)=>{
+  if(!tp.startsWith(HERE))return;
+  const id=tp.slice(HERE.length);
+  if(id===PZ.uid||!/^[a-z0-9]{4,16}$/.test(id))return;
+  if(!buf.length){PZ.seen.delete(id);pzRender();return}
+  let d;try{d=JSON.parse(buf.toString())}catch(e){return}
+  if(!d||typeof d!="object"||Array.isArray(d)||!["menu","play"].includes(d.st))return;
+  // Behållna poster måste vara färska; nya meddelanden räknas från när de kom fram (tål felställda klockor).
+  if(pk&&pk.retain&&Math.abs(Date.now()-(+d.t||0))>PZ_TTL)return;
+  if(PZ.seen.size>2000&&!PZ.seen.has(id))return;
+  PZ.seen.set(id,{d:{st:d.st,open:d.open},at:Date.now()});
+  clearTimeout(PZ.rt);PZ.rt=setTimeout(pzRender,120);
+ });
+ const sub=()=>{PZ.seen.clear();cl.subscribe(HERE+"+",{qos:0})};
+ cl.on("connect",()=>{PZ.ok=true;sub();pzPub(true);pzRender()});
+ cl.on("offline",()=>{PZ.ok=false;pzRender()});
+ PZ.ok=true;sub();pzPub(true);pzRender();
+ setInterval(()=>{pzPub(true);pzRender()},20000);
+ setInterval(pzRender,5000);
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="visible"){if(!cl.connected){try{cl.reconnect()}catch(e){}}else pzPub(true)}});
+ addEventListener("pagehide",()=>{try{cl.publish(HERE+PZ.uid,"",{retain:true,qos:0})}catch(e){}});
+}
 let joining=false;
 async function goOnline(host,code){
  if(joining)return;joining=true;$("startbtn").disabled=$("joinbtn").disabled=true;
@@ -735,7 +816,7 @@ async function goOnline2(host,code){
   }
   const name=clean(host?$("n1").value:$("jn").value)||(host?"Kapten":"Medresenär");
   if(host){PREF.n1=name}else{PREF.jn=name}savePref();
-  ON={nr,host,code,me:host?0:1,name,cfg:host?makeCfg():null,cfgId:null,starting:false};
+  ON={nr,host,code,me:host?0:1,name,cfg:host?makeCfg():null,cfgId:null,starting:false,pub:host&&!!$("pub").checked};
   document.body.classList.add("online");
   await nr.presence({code,name,cfg:ON.cfg,g:null,ready:null});
   ON.off=nr.onPeers(sync);
@@ -780,6 +861,7 @@ async function leaveOnline(){
  if(!ON)return;const o=ON;ON=null;document.body.classList.remove("online");
  try{o.off&&o.off();o.offc&&o.offc();o.nr.leave()}catch(e){}
  for(const i of [0,1])$("ost"+i).textContent="";
+ pzSync();
 }
 function startOnline(cfg){
  ON.cfgId=cfg.id;
@@ -804,6 +886,7 @@ function renderOpp(){
  el.className="ost"+(locked?" ok":"");
 }
 function sync(){
+ pzSync();
  if(!ON)return;
  const o=oppPeer();
  if(phase=="lobby")showLobby();
@@ -857,6 +940,7 @@ function onlineGo(){
 function screen(id){
  for(const s of document.querySelectorAll(".screen"))s.classList.toggle("on",s.id===id);
  document.body.classList.toggle("on-home",id=="home");
+ pzSync();
  if(id==null)requestAnimationFrame(()=>{measure();setVars();drawOverlay()});
 }
 function toast(t){const el=$("toast");el.textContent=t;el.classList.add("on");clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("on"),2600)}
@@ -872,12 +956,13 @@ function radio(id,key,after){
 }
 function modeUI(){
  const on=S.play=="online";
- $("n2w").hidden=on;$("names").classList.toggle("one",on);
+ $("n2w").hidden=on;$("names").classList.toggle("one",on);$("pubw").hidden=!on;
  $("n1").previousElementSibling.textContent=on?"Ditt namn":"Spelare 1";
  $("setupst").textContent="";
 }
 function mapUI(){$("worldhint").hidden=S.map!="world";if(S.map=="eu")loadEU();if(S.map=="world"){prepWorld().catch(()=>{})}}
 radio("segP","play",modeUI);radio("segM","map",mapUI);radio("segR","rounds");radio("segL","level");
+$("pub").checked=PREF.pub!==false;$("pub").onchange=()=>{PREF.pub=$("pub").checked;savePref()};
 $("n1").value=S.names[0];$("n2").value=S.names[1];$("jn").value=PREF.jn||"";
 modeUI();mapUI();
 $("setupform").onsubmit=async e=>{
@@ -927,6 +1012,8 @@ const kod=new URLSearchParams(location.search).get("kod");
 if(kod&&/^\d{4}$/.test(kod)){$("code").value=kod;phase="join";screen("join");setTimeout(()=>$("jn").focus(),80)}
 else screen("home");
 G=null;
+
+plazaStart();
 
 // Sverigekartan laddas direkt i bakgrunden
 (async()=>{

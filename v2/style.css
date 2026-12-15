@@ -177,7 +177,7 @@ body.revealed .photo .zh{display:none}
 
 /* Startsida */
 #home{justify-content:center}
-.homecard{position:relative;width:100%;max-width:440px;margin:auto;background:var(--green2);border:1px solid var(--line);border-radius:22px;padding:30px 22px 22px;overflow:hidden;box-shadow:0 30px 80px -20px #000d}
+.homecard{flex:none;position:relative;width:100%;max-width:440px;margin:auto;background:var(--green2);border:1px solid var(--line);border-radius:22px;padding:30px 22px 22px;overflow:hidden;box-shadow:0 30px 80px -20px #000d}
 .gridlines{position:absolute;left:0;right:0;top:0;height:330px;pointer-events:none;background:
  linear-gradient(90deg,transparent calc(100% - 1px),rgba(244,235,216,.07) 0) 0 0/16.66% 100%,
  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='60' preserveAspectRatio='none'%3E%3Cpath d='M0 40C80 20 160 52 240 34S360 18 400 30' fill='none' stroke='%23F4EBD8' stroke-opacity='.1' stroke-width='1.2'/%3E%3C/svg%3E") 0 0/100% 46px;
@@ -375,3 +375,26 @@ body.revealed .photo .zh{display:none}
  .plaque.on{opacity:1;transform:translate(-50%,-50%)}
 }
 #lroute{white-space:normal;font-size:16px;line-height:1.2}
+
+/* Öppna resor och räknare */
+.plaza{margin-top:20px;text-align:left}
+.plaza.onpanel{margin-top:22px;padding-top:16px;border-top:1px solid var(--line2)}
+.pz-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+.pz-t{font:700 13px var(--cond);letter-spacing:.2em;text-transform:uppercase;color:var(--gold)}
+.pz-n{font:500 14px var(--cond);letter-spacing:.06em;color:var(--mute);white-space:nowrap}
+.pz-n b{color:var(--cream);font-weight:700}
+.pz-n i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--p1);margin-right:6px;box-shadow:0 0 0 0 #47C5B588;animation:live 2s infinite}
+@keyframes live{70%{box-shadow:0 0 0 7px #47C5B500}100%{box-shadow:0 0 0 0 #47C5B500}}
+.pz-l{list-style:none;margin:0;padding:6px 12px;background:#0b1d20;border-radius:12px;border:1px solid #000;box-shadow:inset 0 2px 10px #000c}
+.pz-l li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #ffffff12;min-height:52px}
+.pz-l li:last-child{border-bottom:0}
+.pz-l .who{font:600 18px/1.1 var(--cond);letter-spacing:.05em;text-transform:uppercase;color:var(--cream);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pz-l .rt{display:block;font:500 13px var(--sans);letter-spacing:0;text-transform:none;color:var(--mute);margin-top:3px;overflow:hidden;text-overflow:ellipsis}
+.pz-l .hop{min-height:44px;padding:0 14px;border-radius:10px;background:var(--gold);color:var(--green);font:700 15px var(--sans);white-space:nowrap}
+.pz-l .empty{display:block;color:var(--mute);font-size:14px;line-height:1.4;min-height:0}
+.pubopt{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:12px;border-radius:var(--r);background:var(--green);border:1px solid var(--line);cursor:pointer}
+.pubopt[hidden]{display:none}
+.pubopt input{width:22px;height:22px;margin:1px 0 0;accent-color:var(--gold);flex:none}
+.pubopt b{display:block;font:600 15px var(--sans);color:var(--cream)}
+.pubopt small{display:block;font-size:13px;line-height:1.35;color:var(--mute);margin-top:3px}
+@media (prefers-reduced-motion:reduce){.pz-n i{animation:none}}
