@@ -460,8 +460,9 @@ function revealFx(c,d,w,aw,pt){
  if(rm){G.shown=G.pts.slice();renderHeader()}
 }
 function plaque(w,aw,pt){
- const el=$("plaque");
+ const el=$("plaque"),c=G.list[G.round];
  el.innerHTML=G.solo?`<small>Etapp ${G.round+1} · +${pt[0]} poäng</small><b>${AWN[aw[0]]}</b>`:w<0?`<small>Etapp ${G.round+1}</small><b>Exakt lika nära!</b>`:`<small>Etapp ${G.round+1}</small><b>${esc(S.names[w])} var närmast!</b>`;
+ el.insertAdjacentHTML("beforeend",`<span class="pans">Rätt svar: <em>${esc(c[0])}</em></span>`);
  el.style.borderColor=w<0?"#E8B85A":COLV[w];
  el.classList.remove("on");void el.offsetWidth;el.classList.add("on");
  clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("on"),MOB.matches?1600:2500);
@@ -510,7 +511,9 @@ function buildSheet(c,d,w,aw,pt){
  const fact=factFor(c),im=MODE=="world"?WIMG[c[4]]:null;
  const win=G.solo?AWN[aw[0]]:w<0?"Exakt lika nära!":`${esc(S.names[w])} var närmast!`;
  const tallyA=G.pts[0],tallyB=G.pts[1],P=G.solo?[0]:[0,1];
- $("sheetin").innerHTML=`<div class="rhead"><div class="eyebrow">${TROPHY}Etapp ${G.round+1} · Resultat</div><h2>${win}</h2></div>
+ const ansSub=MODE=="world"?"Här är fotot taget":"Rätt svar";
+ $("sheetin").innerHTML=`<div class="answer">${im?`<img class="athumb" src="${esc(im.src)}" alt="" onerror="this.remove()">`:""}<div><div class="eyebrow">Etapp ${G.round+1} · ${ansSub}</div><div class="aname${c[0].length>22?" xl":c[0].length>14?" l":""}">${esc(c[0])}</div></div></div>
+ <div class="rhead"><div class="eyebrow">${TROPHY}Resultat</div><h2>${win}</h2></div>
  <div class="rcards${G.solo?" one":""}">${P.map(i=>`<div class="rc${w==i&&!G.solo?" win":""}" style="--pc:${COLV[i]}"><div class="rn">${esc(S.names[i])}</div><div class="rk"><span data-km="${i}">0</span> km</div><div class="rp">+${pt[i]} poäng</div>${G.solo?"":`<div class="award t${aw[i]}">${AWN[aw[i]]}</div>`}</div>`).join("")}</div>
  ${G.solo?`<div class="rtally one">Totalt <span class="a">${tallyA}</span> poäng <span class="d">av ${(G.round+1)*100}</span></div>`:`<div class="rtally" aria-label="Poängställning ${tallyA} mot ${tallyB}"><span class="a">${tallyA}</span><span class="d">–</span><span class="b">${tallyB}</span></div>`}
  ${fact?`<div class="fact">${im?`<img class="fimg" src="${esc(im.src)}" alt="" onerror="this.remove()">`:BOOK}<div><b>Visste du att?</b><p>${esc(fact)}</p></div></div>`:""}`;

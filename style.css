@@ -119,7 +119,7 @@ body.revealed .photo .zh{display:none}
 .mk text{pointer-events:none}
 .pinl{font:700 13px var(--cond)}
 .kml{font:700 17px var(--cond)}
-.tgtl{font:700 17px var(--serif);paint-order:stroke;stroke:var(--green);stroke-width:4px;fill:var(--cream)}
+.tgtl{font:700 19px var(--serif);paint-order:stroke;stroke:var(--green);stroke-width:4px;fill:var(--cream)}
 .pulse{transform-box:fill-box;transform-origin:center;animation:pulse 1.8s ease-out infinite}
 .pulse.b{animation-delay:.9s}
 @keyframes pulse{0%{transform:scale(.4);opacity:.95}100%{transform:scale(1.8);opacity:0}}
@@ -408,3 +408,15 @@ body.solo .ps.p1{visibility:hidden}
 .legs.one li{grid-template-columns:24px minmax(0,1fr) 96px}
 .legs .k small{display:block;font:500 11.5px var(--sans);color:var(--mute);letter-spacing:0}
 .dhead .rec{margin-top:8px}.dhead .rec.new{color:var(--gold);font-weight:600}
+
+/* Rätt svar visas tydligt i avslöjandet */
+.answer{display:flex;align-items:center;gap:12px;justify-content:center;text-align:center;margin:2px 0 14px;padding:12px 14px;border-radius:var(--r);background:#E8B85A14;border:1px solid #E8B85A55}
+.answer .eyebrow{margin-bottom:4px}
+.answer .aname{font:800 clamp(26px,7.5vw,36px)/1.08 var(--serif);color:var(--gold);overflow-wrap:break-word;hyphens:manual}
+.answer .aname.l{font-size:clamp(21px,5.6vw,28px)}.answer .aname.xl{font-size:clamp(18px,4.8vw,24px)}
+.answer>div{min-width:0}
+.answer .athumb{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none;border:2px solid #E8B85A88}
+.answer:has(.athumb){text-align:left;justify-content:flex-start}
+.rhead h2{font-size:clamp(20px,5.6vw,26px)}
+.plaque .pans{display:block;margin-top:8px;font:600 15px/1.2 var(--sans);color:#102D32bb}
+.plaque .pans em{font:800 18px var(--serif);font-style:normal;color:var(--green)}
