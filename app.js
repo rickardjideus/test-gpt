@@ -46,6 +46,7 @@ const sfx={
  ui(){tone(880,0,.035,"triangle",.035)},
  fanfare(){[392,523.25,659.25,783.99,1046.5].forEach((f,i)=>tone(f,i*.12,.4,"triangle",.09));[523.25,659.25,783.99].forEach(f=>tone(f,.66,1.1,"sine",.05))}
 };
+for(const k of Object.keys(sfx)){const f=sfx[k];sfx[k]=(...a)=>{try{f(...a)}catch(e){}}}
 const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
 function setSound(on){
  SND.on=on;PREF.sound=on;savePref();
@@ -294,7 +295,7 @@ function showPhoto(c,revealed,cb){
   f.dataset.src="";f.innerHTML='<div class="ph">Hämtar fotot …</div>';
   if(revealed){tell(false);return}
   prepWorld().then(()=>{
-   if(!G||G.list[G.round]!==c||phase=="reveal"){tell(false);return}
+   if(!G||G.list[G.round]!==c){tell(false);return}
    if(WIMG[c[4]])showPhoto(c,false,ok=>tell(ok));else tell(false);
   },()=>tell(false));
   return;
@@ -315,8 +316,14 @@ function showPhoto(c,revealed,cb){
 // Bildfrågan: fotot om det gick att ladda (online: hos båda spelarna), annars får båda samma namnfråga.
 function askPhoto(c){
  const r=G.round,q=G.q;
+ // Reserv: är frågan fortfarande obestämd efter 14 s blir den en namnfråga (online meddelas den andra spelaren).
+ setTimeout(()=>{
+  if(!G||G.q!==q||q.mode!=null)return;
+  if(ON){ON.nr.presence({im:{id:ON.cfgId,r,ok:false}}).catch(()=>{})}
+  setQ("name","slow");
+ },14000);
  showPhoto(c,false,ok=>{
-  if(!G||G.q!==q||q.r!==r||phase=="reveal")return;
+  if(!G||G.q!==q||q.r!==r)return;
   q.mine=ok;
   if(ON){
    ON.nr.presence({im:{id:ON.cfgId,r,ok}}).catch(()=>{});
@@ -334,7 +341,7 @@ function setQ(mode,who){
  if(mode=="name"){
   const c=G.list[G.round],f=$("photo");
   f.dataset.src="";
-  const why=who=="opp"?`Fotot kunde inte laddas hos ${esc(S.names[1-(ON?ON.me:0)])}`:"Fotot kunde inte laddas";
+  const why=who=="opp"?`Fotot kunde inte laddas hos ${esc(S.names[1-(ON?ON.me:0)])}`:who=="slow"?"Fotot tog för lång tid att ladda":"Fotot kunde inte laddas";
   f.innerHTML=`<div class="ph">${why}, så den här etappen blir en namnfråga${ON?" för er båda":""}.</div>`;
   $("qname").hidden=false;setDest(c[0]);$("qsub").textContent="Var ligger platsen?";
  }
@@ -466,7 +473,7 @@ function placeAt(e){
  const i=ON?ON.me:cur();
  pin={i,key:"p"+i,ini:(S.names[i]||"?").charAt(0).toUpperCase(),ll:[ll[1],ll[0]],drop:RM.matches?1:0};
  OV.pins=[pin];
- animate(260,u=>{pin.drop=u;drawOverlay()},FX,d3.easeBackOut);
+ const pp=pin;animate(260,u=>{pp.drop=u;drawOverlay()},FX,d3.easeBackOut);
  sfx.pin();buzz(8);setTurn();
  return true;
 }
@@ -499,6 +506,18 @@ $("go").onclick=()=>{
   if(G.step==0&&!G.solo){G.step=1;handoff()}else reveal();
  }else if(phase=="reveal"&&revealDone){sfx.ui();next()}
 };
+// Skyddsnät: fastnar något (fel i en animation, pausade timers i bakgrunden) tar spelet sig vidare själv.
+function watchdog(){
+ if(!G)return;
+ try{
+  if(phase=="reveal"&&!revealDone&&revealSkip&&performance.now()-(G.revealAt||0)>6000)revealSkip(true);
+  else if(phase=="guess"&&pin&&canPlace()&&$("go").disabled&&!ON)setTurn();
+ }catch(e){}
+}
+setInterval(watchdog,2000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="visible")setTimeout(watchdog,300)});
+addEventListener("error",()=>setTimeout(watchdog,500));
+addEventListener("unhandledrejection",()=>setTimeout(watchdog,500));
 function next(){G.round++;if(G.round>=G.list.length)end();else newRound()}
 
 // Avstånd som skulle se lika ut efter avrundning visas med fler decimaler, så att det syns vem som var närmast.
@@ -539,7 +558,7 @@ function situation(d,w,pt,before){
 
 // Avslöjande: all spellogik räknas ut direkt, animationerna är bara visuella.
 function reveal(){
- phase="reveal";revealDone=false;
+ phase="reveal";revealDone=false;G.revealAt=performance.now();
  const before=[metric(0),metric(1)];
  const c=G.list[G.round],t=[c[1],c[2]];
  const d=G.guess.slice(0,G.np).map(p=>km(p.ll,t));
@@ -696,7 +715,8 @@ function setVars(){
 
 // ---------- Konfetti ----------
 const cv=$("fx"),cx=cv.getContext("2d");let parts=[],raf=0;
-function confetti(colors,n){
+function confetti(colors,n){try{confetti2(colors,n)}catch(e){}}
+function confetti2(colors,n){
  if(RM.matches)return;
  const r=cv.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);
  cv.width=r.width*dpr;cv.height=r.height*dpr;cx.setTransform(dpr,0,0,dpr,0,0);
