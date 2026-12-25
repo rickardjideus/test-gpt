@@ -4,53 +4,107 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Svinganalys</title>
-<meta name="claude:search" content="En golfapp som analyserar en filmad golfsving direkt i webbläsaren. Man väljer en video tagen framifrån eller bakifrån, anger höger- eller vänsterhänt, och får ett skelett ritat över videon, svingens faser och mått som tempo, huvudrörelse, ryggvinkel och viktförflyttning med förslag på övningar. Liknar en svingcoach- eller videoanalysapp på en grön golfbaneinspirerad sida.">
+<meta name="claude:search" content="En golfapp som analyserar en filmad golfsving direkt i webbläsaren. Man väljer en video tagen framifrån eller bakifrån, anger höger- eller vänsterhänt, och får ett skelett ritat över videon, svingens faser och ett scorekort med mått som tempo, huvudrörelse, ryggvinkel och viktförflyttning, med övningar för rangen. Sidan ser ut som en illustrerad golfbana med fairway, flagga och ett klassiskt scorekort.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <div class="wrap">
+
+<header class="hero">
+  <svg class="course" id="course" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" class="sky1"/><stop offset="1" class="sky2"/>
+      </linearGradient>
+      <pattern id="mow" width="90" height="90" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)">
+        <rect width="45" height="90" class="fw1"/><rect x="45" width="45" height="90" class="fw2"/>
+      </pattern>
+      <pattern id="mowG" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+        <rect width="13" height="26" class="gr1"/><rect x="13" width="13" height="26" class="gr2"/>
+      </pattern>
+    </defs>
+    <rect width="1200" height="560" fill="url(#sky)"/>
+    <circle cx="930" cy="150" r="56" class="sun"/>
+    <path class="hill" d="M0 300 C160 250 300 270 430 245 C590 215 700 260 860 230 C1000 205 1100 240 1200 225 V560 H0Z"/>
+    <path class="trees" d="M0 318 q20-46 40-6 q18-50 42-4 q24-58 48-2 q16-40 38 0 q22-52 46 2 q20-44 40-4 q26-60 52 0 q18-36 40 2 q22-48 46 0 q20-40 44 4 V360 H0Z"/>
+    <path class="trees" d="M760 300 q22-50 44-6 q20-56 46-2 q18-44 40 2 q24-54 48-2 q20-46 44 2 q24-58 50 0 q18-40 42 4 q22-50 46 0 q20-46 44 4 q24-52 48 0 q20-40 48 6 V360 H760Z"/>
+    <path class="rough" d="M0 352 C220 330 420 350 640 336 C860 322 1020 344 1200 330 V560 H0Z"/>
+    <path fill="url(#mow)" d="M-40 560 C120 470 300 420 520 392 C700 370 880 362 1240 366 V560Z"/>
+    <path class="bunker" d="M700 420 c40-22 120-26 170-8 c26 10 6 32-36 34 c-60 4-120 2-140-8 c-14-6-6-14 6-18z"/>
+    <ellipse cx="1010" cy="384" rx="150" ry="30" fill="url(#mowG)"/>
+    <ellipse cx="1030" cy="386" rx="7" ry="2.6" class="cup"/>
+    <path d="M1030 386 V250" class="pin"/>
+    <path d="M1031 252 L1092 270 L1031 288Z" class="flag"/>
+    <path d="M786 476 C850 250 940 230 1028 382" class="tracer"/>
+    <g class="golfer" transform="translate(752 362) scale(1.18)">
+      <path class="arc" d="M-30 92 C40 100 92 10 62 -78 C44 -128 -10 -146 -52 -128"/>
+      <circle cx="10" cy="-92" r="12" class="fill"/>
+      <path d="M0 0 L7 -68" class="body"/>
+      <path d="M6 -64 L26 -88 L-10 -112" class="limb"/>
+      <path d="M4 -62 L16 -94 L-10 -110" class="limb"/>
+      <path d="M-10 -111 L-66 -70" class="club"/>
+      <path d="M4 0 L10 46 L8 92" class="limb"/>
+      <path d="M-4 0 L-12 44 L-30 84 L-24 94" class="limb"/>
+      <path d="M2 94 H26" class="limb"/>
+    </g>
+    <circle cx="786" cy="478" r="4" class="ball tee"/>
+  </svg>
+  <div class="wrap heroText">
+    <p class="kicker">Din egen svingcoach i mobilen</p>
     <h1>Svinganalys</h1>
-    <p>Filma din sving, få måtten och förslag på vad du kan ändra. Videon analyseras i telefonen och laddas aldrig upp.</p>
+    <p class="lead">Filma svingen, så läser appen av kroppen bild för bild och ger dig ett scorekort med vad som fungerar och vad du kan träna på.</p>
+    <label for="file" class="cta">Välj eller spela in video</label>
+    <ul class="facts">
+      <li>Högerhänt och vänsterhänt</li>
+      <li>Framifrån och bakifrån</li>
+      <li>Videon stannar i telefonen</li>
+    </ul>
   </div>
 </header>
 
-<main class="wrap">
-  <section class="work">
+<main>
+  <section class="wrap work" id="work">
     <div class="stage" id="stage">
       <div class="empty" id="empty">
-        <svg viewBox="0 0 400 300" role="img" aria-label="Var kameran ska stå: framifrån mitt emot spelaren, eller bakifrån längs slaglinjen">
-          <rect width="400" height="300" rx="14" class="turf"/>
-          <path d="M40 150 H370" class="line"/>
-          <polygon points="370,140 392,150 370,160" class="flag"/>
-          <text x="352" y="132" class="lbl">Mål</text>
-          <circle cx="200" cy="150" r="6" class="ball"/>
-          <g class="golfer"><ellipse cx="200" cy="112" rx="22" ry="12"/><circle cx="200" cy="112" r="8" class="head"/></g>
-          <g class="cam" transform="translate(200 250)"><rect x="-18" y="-12" width="36" height="24" rx="5"/><circle r="7" class="lens"/></g>
-          <path d="M200 236 V170" class="ray"/>
-          <text x="200" y="290" text-anchor="middle" class="lbl">Framifrån</text>
-          <g class="cam" transform="translate(62 112)"><rect x="-18" y="-12" width="36" height="24" rx="5"/><circle r="7" class="lens"/></g>
-          <path d="M82 112 H170" class="ray"/>
-          <text x="62" y="88" text-anchor="middle" class="lbl">Bakifrån</text>
+        <h2>Ställ upp kameran</h2>
+        <svg viewBox="0 0 420 260" role="img" aria-label="Kamerans två platser: framifrån mitt emot spelaren, eller bakifrån längs slaglinjen mot målet">
+          <defs><pattern id="mow2" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="20" height="40" class="fw1"/><rect x="20" width="20" height="40" class="fw2"/></pattern></defs>
+          <rect width="420" height="260" rx="16" fill="url(#mow2)"/>
+          <rect x="120" y="96" width="120" height="76" rx="10" class="tee"/>
+          <circle cx="132" cy="108" r="6" class="marker"/><circle cx="228" cy="108" r="6" class="marker"/>
+          <path d="M40 134 H360" class="aim"/>
+          <path d="M360 134 V60" class="pin"/><path d="M361 61 L392 70 L361 79Z" class="flag"/>
+          <text x="376" y="152" text-anchor="middle" class="lbl">Mål</text>
+          <circle cx="180" cy="134" r="5" class="ball"/>
+          <circle cx="180" cy="112" r="9" class="who"/>
+          <g transform="translate(180 222)"><rect x="-20" y="-13" width="40" height="26" rx="6" class="cam"/><circle r="7" class="lens"/></g>
+          <path d="M180 207 V146" class="ray"/>
+          <text x="236" y="230" class="lbl">Framifrån</text>
+          <g transform="translate(52 134)"><rect x="-20" y="-13" width="40" height="26" rx="6" class="cam"/><circle r="7" class="lens"/></g>
+          <path d="M74 134 H164" class="ray"/>
+          <text x="52" y="108" text-anchor="middle" class="lbl">Bakifrån</text>
         </svg>
         <ul class="tips">
-          <li>Ställ telefonen i höfthöjd, 3 till 4 meter bort, gärna på ett stativ.</li>
-          <li>Hela kroppen och klubban ska synas från uppställning till avslut.</li>
-          <li>Filma med bakre kameran i 60 bilder per sekund, inte slow motion.</li>
-          <li>Klipp videon till 2 till 8 sekunder runt svingen.</li>
+          <li>Telefonen i höfthöjd, 3 till 4 meter bort, gärna på stativ.</li>
+          <li>Hela kroppen och klubban i bild, från uppställning till avslut.</li>
+          <li>Bakre kameran, 60 bilder per sekund, inte slow motion.</li>
+          <li>Klipp till 2 till 8 sekunder runt svingen.</li>
         </ul>
       </div>
       <div class="player" id="player" hidden>
         <div class="vbox" id="vbox">
           <video id="vid" playsinline muted preload="auto"></video>
           <canvas id="ov"></canvas>
+          <div class="lower" id="lower" hidden><b id="lowerPhase">Uppställning</b><span id="lowerInfo"></span></div>
         </div>
         <div class="controls">
-          <button id="play" type="button" class="icon" aria-label="Spela">Spela</button>
-          <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position i videon">
+          <button id="play" type="button" aria-label="Spela">Spela</button>
+          <div class="track">
+            <div class="flags" id="flags"></div>
+            <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position i videon">
+          </div>
           <div class="speeds" role="group" aria-label="Hastighet">
             <button type="button" data-rate="1">1x</button>
             <button type="button" data-rate="0.5">½x</button>
@@ -62,7 +116,9 @@
     </div>
 
     <form class="panel" id="form">
+      <h2>Före slaget</h2>
       <label class="file" for="file">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-2h6l2 2h3v12H4z M12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7z"/></svg>
         <span id="fileLbl">Välj eller spela in video</span>
         <input id="file" type="file" accept="video/*">
       </label>
@@ -70,8 +126,8 @@
       <fieldset>
         <legend>Jag spelar</legend>
         <div class="seg">
-          <input type="radio" name="hand" id="handR" value="R" checked><label for="handR">Högerhänt</label>
-          <input type="radio" name="hand" id="handL" value="L"><label for="handL">Vänsterhänt</label>
+          <input type="radio" name="hand" id="handR" value="R" checked><label for="handR"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="8" r="5"/><path d="M16 14h8l2 14h-4l-2 10h-3l1-10h-4z"/><path d="M24 16 L36 4" class="stick"/></svg>Högerhänt</label>
+          <input type="radio" name="hand" id="handL" value="L"><label for="handL"><svg viewBox="0 0 40 40" aria-hidden="true" class="flip"><circle cx="20" cy="8" r="5"/><path d="M16 14h8l2 14h-4l-2 10h-3l1-10h-4z"/><path d="M24 16 L36 4" class="stick"/></svg>Vänsterhänt</label>
         </div>
       </fieldset>
 
@@ -103,7 +159,7 @@
 
       <button id="go" type="submit" class="go" disabled>Analysera svingen</button>
       <div class="prog" id="prog" hidden>
-        <div class="bar"><span id="progBar"></span></div>
+        <div class="putt" aria-hidden="true"><span class="line"></span><span class="hole"></span><span class="pball" id="progBall"></span></div>
         <p id="progTxt">Förbereder</p>
       </div>
       <p class="err" id="err" role="alert" hidden></p>
@@ -111,29 +167,47 @@
   </section>
 
   <section class="results" id="results" hidden>
-    <div class="focus" id="focus"></div>
-    <div class="warn" id="warn" hidden></div>
-    <h2>Svingens faser</h2>
-    <div class="thumbs scroll" id="thumbs"></div>
-    <h2>Måtten</h2>
-    <p class="sub" id="metaLine"></p>
-    <div class="cards" id="cards"></div>
+    <div class="board">
+      <div class="wrap boardIn">
+        <div>
+          <p class="kicker">Svingens scorekort</p>
+          <h2 id="boardTitle">Resultat</h2>
+          <p id="metaLine"></p>
+        </div>
+        <div class="total">
+          <b id="totalScore">E</b>
+          <span id="totalTxt">mot par</span>
+        </div>
+      </div>
+    </div>
+    <div class="wrap">
+      <div class="caddie" id="focus"></div>
+      <div class="warn" id="warn" hidden></div>
+      <h2>Svingsekvensen</h2>
+      <div class="thumbs scroll" id="thumbs"></div>
+      <h2>Hål för hål</h2>
+      <p class="sub">Par betyder att måttet ligger där det brukar för bra slag. Tryck på ett hål för förklaring och övning.</p>
+      <div class="card" id="cards"></div>
+      <p class="legend"><span class="sym par">4</span> Par <span class="sym bogey">5</span> Bogey: kan bli bättre <span class="sym dbl">6</span> Dubbelbogey: jobba på detta</p>
+    </div>
   </section>
 
   <section class="about">
-    <h2>Bra att veta</h2>
-    <div class="cols">
-      <div>
-        <h3>Så fungerar det</h3>
-        <p>En modell för kroppsigenkänning (MediaPipe) hittar leder som huvud, axlar, höfter och händer i varje bildruta. Appen delar upp svingen i uppställning, topp, träff och avslut och jämför dina mått med vad som brukar ge bra slag.</p>
-      </div>
-      <div>
-        <h3>Vad appen inte ser</h3>
-        <p>Klubbladet, svingbanan exakt och bollens flykt syns inte. Måtten från en vanlig mobilvideo är ungefärliga, så se dem som en riktning att jobba i. Samma kameraplacering varje gång gör det lättare att jämföra svingar.</p>
-      </div>
-      <div>
-        <h3>Framifrån eller bakifrån</h3>
-        <p>Framifrån visar huvudets och höfternas rörelse i sidled, viktförflyttning, rotation och främre armen. Bakifrån visar ryggvinkeln, om du reser dig, bakre knät och om händerna går över toppen.</p>
+    <div class="wrap">
+      <h2>Bra att veta</h2>
+      <div class="cols">
+        <div>
+          <h3>Så fungerar det</h3>
+          <p>En modell för kroppsigenkänning (MediaPipe) hittar huvud, axlar, höfter och händer i varje bildruta. Appen delar upp svingen i uppställning, topp, träff och avslut och jämför dina mått med vad som brukar ge bra slag.</p>
+        </div>
+        <div>
+          <h3>Vad appen inte ser</h3>
+          <p>Klubbladet, den exakta svingbanan och bollens flykt syns inte. Måtten från en mobilvideo är ungefärliga, så se dem som en riktning att träna i. Samma kameraplacering varje gång gör svingarna lätta att jämföra.</p>
+        </div>
+        <div>
+          <h3>Framifrån eller bakifrån</h3>
+          <p>Framifrån visar huvud och höfter i sidled, viktförflyttning, rotation och främre armen. Bakifrån visar ryggvinkeln, om du reser dig, bakre knät och om händerna går över toppen.</p>
+        </div>
       </div>
     </div>
   </section>

@@ -4,7 +4,6 @@ import { analyzeSwing, BONES, P } from './analysis.js';
   const $ = (id) => document.getElementById(id);
   const vid = $('vid'), ov = $('ov'), form = $('form');
   const PHASES = [['address', 'Uppställning'], ['top', 'Toppen'], ['impact', 'Träff'], ['finish', 'Avslut']];
-  const STATUS = { good: 'Bra', ok: 'Kan bli bättre', bad: 'Jobba på detta' };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   let landmarker = null, tsBase = 0, url = null, result = null, fpsUsed = 30, busy = false;
@@ -22,7 +21,7 @@ import { analyzeSwing, BONES, P } from './analysis.js';
   const showErr = (msg) => { $('err').textContent = msg; $('err').hidden = !msg; };
   const progress = (frac, txt) => {
     $('prog').hidden = false;
-    $('progBar').style.width = `${Math.round(frac * 100)}%`;
+    $('progBall').style.left = `calc(6px + (100% - 52px) * ${Math.max(0, Math.min(1, frac)).toFixed(3)})`;
     $('progTxt').textContent = txt;
   };
 
@@ -37,11 +36,14 @@ import { analyzeSwing, BONES, P } from './analysis.js';
     result = null;
     $('results').hidden = true;
     $('phaseBtns').hidden = true;
+    $('lower').hidden = true;
+    $('flags').innerHTML = '';
     $('empty').hidden = true;
     $('player').hidden = false;
     $('fileLbl').textContent = f.name.length > 34 ? 'Video vald: ' + f.name.slice(0, 30) + '…' : 'Video vald: ' + f.name;
     showErr('');
     $('go').disabled = true;
+    $('work').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   });
   vid.addEventListener('loadedmetadata', () => {
     $('go').disabled = false;
@@ -60,6 +62,11 @@ import { analyzeSwing, BONES, P } from './analysis.js';
     vid.playbackRate = Number(b.dataset.rate);
     document.querySelectorAll('.speeds button').forEach((x) => x.classList.toggle('on', x === b));
   }));
+  // Startbilden: på smal skärm visas högra delen av banan med flaggan
+  const course = $('course');
+  const fitCourse = () => course.setAttribute('preserveAspectRatio', innerWidth < 700 ? 'xMaxYMax slice' : 'xMidYMax slice');
+  fitCourse();
+  addEventListener('resize', fitCourse);
   const loop = () => { draw(); if (!vid.paused && !vid.ended) requestAnimationFrame(loop); };
   new ResizeObserver(draw).observe($('vbox'));
 
@@ -120,6 +127,12 @@ import { analyzeSwing, BONES, P } from './analysis.js';
     drawPose(ctx, result, i, r.x + (box.clientWidth - vid.clientWidth) / 2, r.y + (box.clientHeight - vid.clientHeight) / 2, s, 1);
     const cur = PHASES.find(([k]) => Math.abs(result.phases[k] - i) <= 1);
     document.querySelectorAll('#phaseBtns button').forEach((b) => b.classList.toggle('on', !!cur && b.dataset.k === cur[0]));
+    // Sändningsgrafik: senaste fasen som passerats
+    let last = PHASES[0];
+    for (const p of PHASES) if (i >= result.phases[p[0]] - 1) last = p;
+    $('lowerPhase').textContent = last[1];
+    $('lowerInfo').textContent = `${vid.currentTime.toFixed(2).replace('.', ',')} s`;
+    $('lower').hidden = false;
   }
 
   // Laddar analysmotorn första gången
@@ -235,40 +248,51 @@ import { analyzeSwing, BONES, P } from './analysis.js';
       $('stage').scrollIntoView({ block: 'center' });
     }));
 
-    // Sammanfattning
-    const count = (s) => res.metrics.filter((m) => m.status === s).length;
-    const first = res.metrics.find((m) => m.status !== 'good');
+    // Flaggor på tidslinjen
+    $('flags').innerHTML = PHASES.map(([k, name]) => `<i style="left:${(res.times[k] / vid.duration) * 100}%" title="${name}"></i>`).join('');
+
+    // Scorekort: varje mått är ett hål med par 4
+    const strokes = { good: 0, ok: 1, bad: 2 };
+    const over = res.metrics.reduce((s, m) => s + (strokes[m.status] ?? 0), 0);
+    const count = (st) => res.metrics.filter((m) => m.status === st).length;
     const viewTxt = res.view === 'front' ? 'framifrån' : 'bakifrån';
     const handTxt = res.hand === 'R' ? 'högerhänt' : 'vänsterhänt';
-    $('focus').innerHTML = `
-      <div>
-        ${first ? `<h2>Börja med: ${esc(first.name.toLowerCase())}</h2><p>${esc(first.summary)}</p>${first.drill ? `<p class="drill"><b>Övning</b> ${esc(first.drill)}</p>` : ''}`
-          : `<h2>Inga tydliga fel hittades</h2><p>Alla mått ligger inom det som brukar ge bra slag. Filma gärna från den andra vinkeln också, för att se fler delar av svingen.</p>`}
-      </div>
-      <div class="stats">
-        <div class="stat good"><b>${count('good')}</b><span>bra</span></div>
-        <div class="stat ok"><b>${count('ok')}</b><span>kan bli bättre</span></div>
-        <div class="stat bad"><b>${count('bad')}</b><span>att jobba på</span></div>
-      </div>`;
+    $('totalScore').textContent = over ? `+${over}` : '±0';
+    $('totalTxt').textContent = `på ${res.metrics.length} hål`;
+    $('boardTitle').textContent = over ? `${over} över par` : 'Par på alla hål';
+    const parts = [[count('good'), 'par'], [count('ok'), 'bogey'], [count('bad'), 'dubbelbogey']].filter(([c]) => c).map(([c, w]) => `${c} ${w}`);
+    $('metaLine').textContent = `${parts.join(', ')}. Filmad ${viewTxt}${$('viewA').checked ? ' (avkänt)' : ''}, ${handTxt}, ${$('height').value} cm lång.`;
+
+    const first = res.metrics.find((m) => m.status !== 'good');
+    const flagIcon = '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M11 32V5" stroke="#fff" stroke-width="3"/><path d="M12 5l17 6-17 6z" fill="#ffd23f"/><ellipse cx="11" cy="32" rx="7" ry="2" fill="#ffffff70"/></svg>';
+    $('focus').innerHTML = `<div class="badge">${flagIcon}</div><div>
+      <h3>Caddiens råd</h3>
+      ${first ? `<h2>Börja med ${esc(first.name.toLowerCase())}</h2><p>${esc(first.summary)}</p>${first.drill ? `<div class="range"><b>På rangen</b>${esc(first.drill)}</div>` : ''}`
+        : `<h2>Snyggt, inga tydliga fel</h2><p>Alla mått ligger där de brukar för bra slag. Filma gärna från den andra vinkeln också, så ser du fler delar av svingen.</p>`}
+    </div>`;
     $('warn').hidden = !res.warnings.length;
     $('warn').innerHTML = res.warnings.map((w) => `<p>${esc(w)}</p>`).join('');
-    $('metaLine').textContent = `Filmad ${viewTxt}${$('viewA').checked ? ' (avkänt)' : ''}, ${handTxt}. Viktigast först. Längderna bygger på att du är ${$('height').value} cm lång.`;
 
     const outcome = $('outcome').value;
     const linkTxt = { slice: 'din slice', hook: 'din hook', topp: 'toppade slag', duff: 'duffen', kort: 'korta slag' }[outcome];
-    $('cards').innerHTML = res.metrics.map((m) => {
-      const sc = m.scale, span = sc.max - sc.min;
-      const pos = (v) => Math.max(0, Math.min(100, ((v - sc.min) / span) * 100));
-      return `<article class="card ${m.status}">
-        <header><h3>${esc(m.name)}</h3><span class="chip ${m.status}">${STATUS[m.status]}</span></header>
-        <div class="val">${esc(m.display)}</div>
-        <div class="gauge" aria-hidden="true"><span class="zone" style="left:${pos(sc.goodMin)}%;width:${pos(sc.goodMax) - pos(sc.goodMin)}%"></span><span class="mark" style="left:${pos(m.value)}%"></span></div>
-        <p class="det">${esc(m.detail)}</p>
-        ${m.linked && linkTxt ? `<p class="link">Kan förklara ${linkTxt}</p>` : ''}
-        <p>${esc(m.summary)}</p>
-        ${m.drill ? `<p class="drill"><b>Övning</b>${esc(m.drill)}</p>` : ''}
-      </article>`;
-    }).join('');
+    const SYM = { good: 'par', ok: 'bogey', bad: 'dbl' };
+    const LABEL = { good: 'Par', ok: 'Bogey', bad: 'Dubbelbogey' };
+    const fmt = (v) => String(v).replace('.', ',');
+    $('cards').innerHTML = `<div class="head"><span>Hål</span><span>Mått</span><span>Ditt värde</span><span>Score</span></div>` +
+      res.metrics.map((m, idx) => {
+        const sc = m.scale, span = sc.max - sc.min;
+        const pos = (v) => Math.max(0, Math.min(100, ((v - sc.min) / span) * 100));
+        return `<details${m.status === 'bad' ? ' open' : ''}>
+          <summary><span class="no">${idx + 1}</span><span class="nm">${esc(m.name)}${m.linked && linkTxt ? `<small>Kan förklara ${linkTxt}</small>` : ''}</span><span class="vl">${esc(m.display)}</span><span class="sym ${SYM[m.status]}" aria-label="${LABEL[m.status]}" title="${LABEL[m.status]}">${4 + strokes[m.status]}</span></summary>
+          <div class="more">
+            <div><div class="gauge" aria-hidden="true"><span class="zone" style="left:${pos(sc.goodMin)}%;width:${pos(sc.goodMax) - pos(sc.goodMin)}%"></span><span class="mark" style="left:${pos(m.value)}%"></span></div>
+            <div class="gscale"><span>${fmt(sc.min)}</span><span>Fairway: ${fmt(sc.goodMin)} till ${fmt(sc.goodMax)} ${esc(m.unit)}</span><span>${fmt(sc.max)}</span></div></div>
+            <p class="det">${esc(m.detail)}</p>
+            <p>${esc(m.summary)}</p>
+            ${m.drill ? `<div class="range"><b>På rangen</b>${esc(m.drill)}</div>` : ''}
+          </div>
+        </details>`;
+      }).join('');
     $('results').hidden = false;
   }
 }
