@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Svinganalys</title>
+<meta name="claude:search" content="En golfapp som analyserar en filmad golfsving direkt i webbläsaren. Man väljer en video tagen framifrån eller bakifrån, anger höger- eller vänsterhänt, och får ett skelett ritat över videon, svingens faser och mått som tempo, huvudrörelse, ryggvinkel och viktförflyttning med förslag på övningar. Liknar en svingcoach- eller videoanalysapp på en grön golfbaneinspirerad sida.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>Svinganalys</h1>
+    <p>Filma din sving, få måtten och förslag på vad du kan ändra. Videon analyseras i telefonen och laddas aldrig upp.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="work">
+    <div class="stage" id="stage">
+      <div class="empty" id="empty">
+        <svg viewBox="0 0 400 300" role="img" aria-label="Var kameran ska stå: framifrån mitt emot spelaren, eller bakifrån längs slaglinjen">
+          <rect width="400" height="300" rx="14" class="turf"/>
+          <path d="M40 150 H370" class="line"/>
+          <polygon points="370,140 392,150 370,160" class="flag"/>
+          <text x="352" y="132" class="lbl">Mål</text>
+          <circle cx="200" cy="150" r="6" class="ball"/>
+          <g class="golfer"><ellipse cx="200" cy="112" rx="22" ry="12"/><circle cx="200" cy="112" r="8" class="head"/></g>
+          <g class="cam" transform="translate(200 250)"><rect x="-18" y="-12" width="36" height="24" rx="5"/><circle r="7" class="lens"/></g>
+          <path d="M200 236 V170" class="ray"/>
+          <text x="200" y="290" text-anchor="middle" class="lbl">Framifrån</text>
+          <g class="cam" transform="translate(62 112)"><rect x="-18" y="-12" width="36" height="24" rx="5"/><circle r="7" class="lens"/></g>
+          <path d="M82 112 H170" class="ray"/>
+          <text x="62" y="88" text-anchor="middle" class="lbl">Bakifrån</text>
+        </svg>
+        <ul class="tips">
+          <li>Ställ telefonen i höfthöjd, 3 till 4 meter bort, gärna på ett stativ.</li>
+          <li>Hela kroppen och klubban ska synas från uppställning till avslut.</li>
+          <li>Filma med bakre kameran i 60 bilder per sekund, inte slow motion.</li>
+          <li>Klipp videon till 2 till 8 sekunder runt svingen.</li>
+        </ul>
+      </div>
+      <div class="player" id="player" hidden>
+        <div class="vbox" id="vbox">
+          <video id="vid" playsinline muted preload="auto"></video>
+          <canvas id="ov"></canvas>
+        </div>
+        <div class="controls">
+          <button id="play" type="button" class="icon" aria-label="Spela">Spela</button>
+          <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position i videon">
+          <div class="speeds" role="group" aria-label="Hastighet">
+            <button type="button" data-rate="1">1x</button>
+            <button type="button" data-rate="0.5">½x</button>
+            <button type="button" data-rate="0.25" class="on">¼x</button>
+          </div>
+        </div>
+        <div class="phases" id="phaseBtns" hidden></div>
+      </div>
+    </div>
+
+    <form class="panel" id="form">
+      <label class="file" for="file">
+        <span id="fileLbl">Välj eller spela in video</span>
+        <input id="file" type="file" accept="video/*">
+      </label>
+
+      <fieldset>
+        <legend>Jag spelar</legend>
+        <div class="seg">
+          <input type="radio" name="hand" id="handR" value="R" checked><label for="handR">Högerhänt</label>
+          <input type="radio" name="hand" id="handL" value="L"><label for="handL">Vänsterhänt</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Kameran står</legend>
+        <div class="seg three">
+          <input type="radio" name="view" id="viewA" value="auto" checked><label for="viewA">Känn av</label>
+          <input type="radio" name="view" id="viewF" value="front"><label for="viewF">Framifrån</label>
+          <input type="radio" name="view" id="viewB" value="back"><label for="viewB">Bakifrån</label>
+        </div>
+      </fieldset>
+
+      <div class="row2">
+        <label>Din längd (cm)
+          <input id="height" type="number" inputmode="numeric" min="120" max="220" value="178">
+        </label>
+        <label>Hur blev slaget?
+          <select id="outcome">
+            <option value="">Vet inte</option>
+            <option value="slice">Slice</option>
+            <option value="hook">Hook</option>
+            <option value="topp">Toppat</option>
+            <option value="duff">Duff</option>
+            <option value="kort">Kort eller svagt</option>
+            <option value="bra">Bra slag</option>
+          </select>
+        </label>
+      </div>
+
+      <button id="go" type="submit" class="go" disabled>Analysera svingen</button>
+      <div class="prog" id="prog" hidden>
+        <div class="bar"><span id="progBar"></span></div>
+        <p id="progTxt">Förbereder</p>
+      </div>
+      <p class="err" id="err" role="alert" hidden></p>
+    </form>
+  </section>
+
+  <section class="results" id="results" hidden>
+    <div class="focus" id="focus"></div>
+    <div class="warn" id="warn" hidden></div>
+    <h2>Svingens faser</h2>
+    <div class="thumbs scroll" id="thumbs"></div>
+    <h2>Måtten</h2>
+    <p class="sub" id="metaLine"></p>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section class="about">
+    <h2>Bra att veta</h2>
+    <div class="cols">
+      <div>
+        <h3>Så fungerar det</h3>
+        <p>En modell för kroppsigenkänning (MediaPipe) hittar leder som huvud, axlar, höfter och händer i varje bildruta. Appen delar upp svingen i uppställning, topp, träff och avslut och jämför dina mått med vad som brukar ge bra slag.</p>
+      </div>
+      <div>
+        <h3>Vad appen inte ser</h3>
+        <p>Klubbladet, svingbanan exakt och bollens flykt syns inte. Måtten från en vanlig mobilvideo är ungefärliga, så se dem som en riktning att jobba i. Samma kameraplacering varje gång gör det lättare att jämföra svingar.</p>
+      </div>
+      <div>
+        <h3>Framifrån eller bakifrån</h3>
+        <p>Framifrån visar huvudets och höfternas rörelse i sidled, viktförflyttning, rotation och främre armen. Bakifrån visar ryggvinkeln, om du reser dig, bakre knät och om händerna går över toppen.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="app.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

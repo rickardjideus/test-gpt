@@ -1,0 +1,274 @@
+import { analyzeSwing, BONES, P } from './analysis.js';
+
+{
+  const $ = (id) => document.getElementById(id);
+  const vid = $('vid'), ov = $('ov'), form = $('form');
+  const PHASES = [['address', 'Uppställning'], ['top', 'Toppen'], ['impact', 'Träff'], ['finish', 'Avslut']];
+  const STATUS = { good: 'Bra', ok: 'Kan bli bättre', bad: 'Jobba på detta' };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  let landmarker = null, tsBase = 0, url = null, result = null, fpsUsed = 30, busy = false;
+
+  // Kom ihåg hand och längd i den här webbläsaren
+  try {
+    const saved = JSON.parse(localStorage.getItem('golfsving') || '{}');
+    if (saved.hand === 'L') $('handL').checked = true;
+    if (saved.height) $('height').value = saved.height;
+  } catch {}
+  const remember = () => {
+    try { localStorage.setItem('golfsving', JSON.stringify({ hand: form.hand.value, height: $('height').value })); } catch {}
+  };
+
+  const showErr = (msg) => { $('err').textContent = msg; $('err').hidden = !msg; };
+  const progress = (frac, txt) => {
+    $('prog').hidden = false;
+    $('progBar').style.width = `${Math.round(frac * 100)}%`;
+    $('progTxt').textContent = txt;
+  };
+
+  // Video
+  $('file').addEventListener('change', () => {
+    const f = $('file').files[0];
+    if (!f) return;
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(f);
+    vid.src = url;
+    vid.playbackRate = 0.25;
+    result = null;
+    $('results').hidden = true;
+    $('phaseBtns').hidden = true;
+    $('empty').hidden = true;
+    $('player').hidden = false;
+    $('fileLbl').textContent = f.name.length > 34 ? 'Video vald: ' + f.name.slice(0, 30) + '…' : 'Video vald: ' + f.name;
+    showErr('');
+    $('go').disabled = true;
+  });
+  vid.addEventListener('loadedmetadata', () => {
+    $('go').disabled = false;
+    if (vid.duration > 30) showErr('Videon är längre än 30 sekunder. Klipp den runt svingen i Bilder-appen för snabbare och säkrare analys.');
+    draw();
+  });
+  vid.addEventListener('error', () => showErr('Videon gick inte att öppna i webbläsaren. Prova en annan video, eller spela in i formatet "Mest kompatibelt" (Inställningar, Kamera, Format).'));
+
+  $('play').addEventListener('click', () => { if (vid.paused) vid.play().catch(() => {}); else vid.pause(); });
+  vid.addEventListener('play', () => { $('play').textContent = 'Paus'; loop(); });
+  vid.addEventListener('pause', () => { $('play').textContent = 'Spela'; });
+  vid.addEventListener('timeupdate', () => { if (vid.duration) $('seek').value = Math.round((vid.currentTime / vid.duration) * 1000); });
+  vid.addEventListener('seeked', draw);
+  $('seek').addEventListener('input', () => { if (vid.duration) vid.currentTime = ($('seek').value / 1000) * vid.duration; });
+  document.querySelectorAll('.speeds button').forEach((b) => b.addEventListener('click', () => {
+    vid.playbackRate = Number(b.dataset.rate);
+    document.querySelectorAll('.speeds button').forEach((x) => x.classList.toggle('on', x === b));
+  }));
+  const loop = () => { draw(); if (!vid.paused && !vid.ended) requestAnimationFrame(loop); };
+  new ResizeObserver(draw).observe($('vbox'));
+
+  // Ritar skelettet över videon
+  function contentRect(el, vw, vh) {
+    const W = el.clientWidth, H = el.clientHeight;
+    const s = Math.min(W / vw, H / vh);
+    return { x: (W - vw * s) / 2, y: (H - vh * s) / 2, s };
+  }
+
+  function drawPose(ctx, res, i, ox, oy, s, lw) {
+    const pt = (id) => ({ x: ox + res.pts[id][i].x * s, y: oy + res.pts[id][i].y * s });
+    // Referenser från uppställningen
+    ctx.setLineDash([6 * lw, 6 * lw]);
+    ctx.strokeStyle = 'rgba(255,255,255,.85)';
+    ctx.lineWidth = 2 * lw;
+    ctx.beginPath();
+    ctx.arc(ox + res.ref.head.x * s, oy + res.ref.head.y * s, res.ref.headR * s * 1.1, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ox + res.ref.hip.x * s, oy + res.ref.hip.y * s);
+    ctx.lineTo(ox + (res.ref.hip.x + (res.ref.sh.x - res.ref.hip.x) * 1.35) * s, oy + (res.ref.hip.y + (res.ref.sh.y - res.ref.hip.y) * 1.35) * s);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Skelett
+    ctx.strokeStyle = '#ffcc33';
+    ctx.lineWidth = 3.5 * lw;
+    ctx.lineCap = 'round';
+    for (const [a, b] of BONES) {
+      const p = pt(a), q = pt(b);
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+    }
+    // Rygglinje nu
+    const hip = { x: (pt(P.lHip).x + pt(P.rHip).x) / 2, y: (pt(P.lHip).y + pt(P.rHip).y) / 2 };
+    const sh = { x: (pt(P.lSh).x + pt(P.rSh).x) / 2, y: (pt(P.lSh).y + pt(P.rSh).y) / 2 };
+    ctx.strokeStyle = '#ff6b5e';
+    ctx.beginPath(); ctx.moveTo(hip.x, hip.y); ctx.lineTo(hip.x + (sh.x - hip.x) * 1.35, hip.y + (sh.y - hip.y) * 1.35); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    for (const id of [P.nose, P.lSh, P.rSh, P.lEl, P.rEl, P.lWr, P.rWr, P.lHip, P.rHip, P.lKn, P.rKn, P.lAn, P.rAn]) {
+      const p = pt(id);
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3.5 * lw, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function draw() {
+    const box = $('vbox');
+    const dpr = window.devicePixelRatio || 1;
+    const W = box.clientWidth, H = box.clientHeight;
+    if (ov.width !== Math.round(W * dpr) || ov.height !== Math.round(H * dpr)) { ov.width = Math.round(W * dpr); ov.height = Math.round(H * dpr); }
+    const ctx = ov.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (!result || !vid.videoWidth) return;
+    const r = contentRect(vid, vid.videoWidth, vid.videoHeight);
+    // vid fyller boxen, så rektangeln gäller även canvasen
+    const i = Math.max(0, Math.min(result.n - 1, Math.round(vid.currentTime * fpsUsed)));
+    const s = r.s * (vid.videoWidth / result.W);
+    drawPose(ctx, result, i, r.x + (box.clientWidth - vid.clientWidth) / 2, r.y + (box.clientHeight - vid.clientHeight) / 2, s, 1);
+    const cur = PHASES.find(([k]) => Math.abs(result.phases[k] - i) <= 1);
+    document.querySelectorAll('#phaseBtns button').forEach((b) => b.classList.toggle('on', !!cur && b.dataset.k === cur[0]));
+  }
+
+  // Laddar analysmotorn första gången
+  async function ensureLandmarker() {
+    if (landmarker) return landmarker;
+    progress(0.01, 'Laddar analysmotorn');
+    const vision = await import('./vendor/vision_bundle.mjs');
+    // Modellen (.task) har ändelsen .wasm för att artifact-servern ska leverera den som en vanlig fil
+    const resp = await fetch('vendor/pose_landmarker_full.model.wasm');
+    if (!resp.ok) throw new Error('Kunde inte ladda modellen');
+    const total = Number(resp.headers.get('content-length')) || 9398198;
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value); got += value.length;
+      progress(0.02 + 0.13 * Math.min(1, got / total), `Laddar analysmotorn: ${(got / 1e6).toFixed(1).replace('.', ',')} av ${(total / 1e6).toFixed(1).replace('.', ',')} MB`);
+    }
+    const buf = new Uint8Array(got);
+    let o = 0;
+    for (const c of chunks) { buf.set(c, o); o += c.length; }
+    progress(0.16, 'Startar analysmotorn');
+    const fileset = await vision.FilesetResolver.forVisionTasks(new URL('vendor/wasm', location.href).href.replace(/\/$/, ''));
+    const make = (delegate) => vision.PoseLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetBuffer: buf, delegate },
+      runningMode: 'VIDEO', numPoses: 1,
+      minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+    });
+    try { landmarker = await make('GPU'); } catch { landmarker = await make('CPU'); }
+    return landmarker;
+  }
+
+  function seekTo(t) {
+    return new Promise((resolve) => {
+      if (Math.abs(vid.currentTime - t) < 1e-4 && vid.readyState >= 2) return resolve();
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      const onSeeked = () => {
+        vid.removeEventListener('seeked', onSeeked);
+        if (vid.requestVideoFrameCallback) { vid.requestVideoFrameCallback(finish); setTimeout(finish, 80); } else finish();
+      };
+      vid.addEventListener('seeked', onSeeked);
+      setTimeout(() => { vid.removeEventListener('seeked', onSeeked); finish(); }, 3000);
+      vid.currentTime = t;
+    });
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (busy || !vid.src) return;
+    busy = true;
+    remember();
+    showErr('');
+    $('go').disabled = true;
+    try {
+      // iOS visar inga bildrutor förrän videon spelats en gång
+      try { await vid.play(); vid.pause(); } catch {}
+      const lm = await ensureLandmarker();
+      const dur = Math.min(vid.duration, 30);
+      fpsUsed = dur <= 10 ? 60 : Math.max(15, Math.floor(600 / dur));
+      const n = Math.floor(dur * fpsUsed);
+      const frames = [];
+      for (let i = 0; i < n; i++) {
+        const t = i / fpsUsed;
+        await seekTo(t);
+        tsBase += 1000 / fpsUsed;
+        const r = lm.detectForVideo(vid, Math.round(tsBase));
+        frames.push({ t, lm: r.landmarks?.[0] || null });
+        if (i % 3 === 0) progress(0.18 + 0.78 * (i / n), `Analyserar bildruta ${i + 1} av ${n}`);
+      }
+      const res = analyzeSwing(frames, {
+        W: vid.videoWidth, H: vid.videoHeight, fps: fpsUsed,
+        hand: form.hand.value, view: form.view.value, heightCm: $('height').value, outcome: $('outcome').value,
+      });
+      if (!res.ok) { showErr(res.error); $('prog').hidden = true; return; }
+      result = res;
+      progress(0.97, 'Tar fram bilder av faserna');
+      await renderResults(res);
+      $('prog').hidden = true;
+      await seekTo(res.times.address);
+      draw();
+      $('results').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    } catch (err) {
+      console.error(err);
+      showErr('Analysen kunde inte köras i den här webbläsaren. Prova Safari eller Chrome i senaste versionen. (' + (err?.message || err) + ')');
+      $('prog').hidden = true;
+    } finally {
+      busy = false;
+      $('go').disabled = false;
+    }
+  });
+
+  async function renderResults(res) {
+    // Fasknappar under videon
+    $('phaseBtns').innerHTML = PHASES.map(([k, name]) => `<button type="button" data-k="${k}">${name}</button>`).join('');
+    $('phaseBtns').hidden = false;
+    $('phaseBtns').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { vid.pause(); vid.currentTime = res.times[b.dataset.k]; }));
+
+    // Bilder av faserna
+    const tw = 480, th = Math.round((tw * res.H) / res.W);
+    $('thumbs').innerHTML = PHASES.map(([k, name]) => `<button type="button" class="thumb" data-k="${k}"><canvas width="${tw}" height="${th}"></canvas><span>${name}</span><small>${res.times[k].toFixed(2).replace('.', ',')} s</small></button>`).join('');
+    for (const [k] of PHASES) {
+      await seekTo(res.times[k]);
+      const c = $('thumbs').querySelector(`[data-k="${k}"] canvas`);
+      const ctx = c.getContext('2d');
+      ctx.drawImage(vid, 0, 0, tw, th);
+      drawPose(ctx, res, res.phases[k], 0, 0, tw / res.W, tw / 360);
+    }
+    $('thumbs').querySelectorAll('.thumb').forEach((b) => b.addEventListener('click', () => {
+      vid.pause(); vid.currentTime = res.times[b.dataset.k];
+      $('stage').scrollIntoView({ block: 'center' });
+    }));
+
+    // Sammanfattning
+    const count = (s) => res.metrics.filter((m) => m.status === s).length;
+    const first = res.metrics.find((m) => m.status !== 'good');
+    const viewTxt = res.view === 'front' ? 'framifrån' : 'bakifrån';
+    const handTxt = res.hand === 'R' ? 'högerhänt' : 'vänsterhänt';
+    $('focus').innerHTML = `
+      <div>
+        ${first ? `<h2>Börja med: ${esc(first.name.toLowerCase())}</h2><p>${esc(first.summary)}</p>${first.drill ? `<p class="drill"><b>Övning</b> ${esc(first.drill)}</p>` : ''}`
+          : `<h2>Inga tydliga fel hittades</h2><p>Alla mått ligger inom det som brukar ge bra slag. Filma gärna från den andra vinkeln också, för att se fler delar av svingen.</p>`}
+      </div>
+      <div class="stats">
+        <div class="stat good"><b>${count('good')}</b><span>bra</span></div>
+        <div class="stat ok"><b>${count('ok')}</b><span>kan bli bättre</span></div>
+        <div class="stat bad"><b>${count('bad')}</b><span>att jobba på</span></div>
+      </div>`;
+    $('warn').hidden = !res.warnings.length;
+    $('warn').innerHTML = res.warnings.map((w) => `<p>${esc(w)}</p>`).join('');
+    $('metaLine').textContent = `Filmad ${viewTxt}${$('viewA').checked ? ' (avkänt)' : ''}, ${handTxt}. Viktigast först. Längderna bygger på att du är ${$('height').value} cm lång.`;
+
+    const outcome = $('outcome').value;
+    const linkTxt = { slice: 'din slice', hook: 'din hook', topp: 'toppade slag', duff: 'duffen', kort: 'korta slag' }[outcome];
+    $('cards').innerHTML = res.metrics.map((m) => {
+      const sc = m.scale, span = sc.max - sc.min;
+      const pos = (v) => Math.max(0, Math.min(100, ((v - sc.min) / span) * 100));
+      return `<article class="card ${m.status}">
+        <header><h3>${esc(m.name)}</h3><span class="chip ${m.status}">${STATUS[m.status]}</span></header>
+        <div class="val">${esc(m.display)}</div>
+        <div class="gauge" aria-hidden="true"><span class="zone" style="left:${pos(sc.goodMin)}%;width:${pos(sc.goodMax) - pos(sc.goodMin)}%"></span><span class="mark" style="left:${pos(m.value)}%"></span></div>
+        <p class="det">${esc(m.detail)}</p>
+        ${m.linked && linkTxt ? `<p class="link">Kan förklara ${linkTxt}</p>` : ''}
+        <p>${esc(m.summary)}</p>
+        ${m.drill ? `<p class="drill"><b>Övning</b>${esc(m.drill)}</p>` : ''}
+      </article>`;
+    }).join('');
+    $('results').hidden = false;
+  }
+}
