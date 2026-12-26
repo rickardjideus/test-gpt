@@ -120,7 +120,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .file svg{width:26px;height:26px;fill:var(--par);flex:none}
 .file input{position:absolute;opacity:0;width:1px;height:1px}
 fieldset{border:0;padding:0;margin:0}
-legend,.row2 label{font-weight:600;font-size:15px;margin-bottom:6px;display:block}
+legend,.row2 label,.full{font-weight:600;font-size:15px;margin-bottom:6px;display:block}
 .seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .seg.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .seg input{position:absolute;opacity:0}
@@ -132,7 +132,7 @@ legend,.row2 label{font-weight:600;font-size:15px;margin-bottom:6px;display:bloc
 .seg input:checked+label{background:var(--deep);color:#fff;font-weight:600}
 .seg input:focus-visible+label{outline:3px solid var(--flag);outline-offset:-3px}
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px}
-.row2 input,.row2 select{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);font-weight:400}
+.full select,.row2 input,.row2 select{display:block;width:100%;margin-top:6px;min-height:46px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);font-weight:400}
 .go{min-height:56px;border:0;border-radius:999px;background:var(--flag);color:#0f2a1c;font-weight:700;font-size:18px;cursor:pointer;box-shadow:0 4px 0 #c9a21d}
 .go:active{transform:translateY(2px);box-shadow:0 2px 0 #c9a21d}
 .go:disabled{opacity:.45;cursor:default;box-shadow:none}

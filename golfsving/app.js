@@ -152,7 +152,7 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
     if (!result || !vid.videoWidth) return;
     const r = contentRect(vid, vid.videoWidth, vid.videoHeight);
     // vid fyller boxen, så rektangeln gäller även canvasen
-    const raw = Math.round((vid.currentTime - result.t0) * fpsUsed);
+    const raw = Math.round((vid.currentTime - result.t0) * result.vfps);
     if (raw < -2 || raw > result.n + 1) { $('lower').hidden = true; return; } // utanför det analyserade fönstret
     const i = Math.max(0, Math.min(result.n - 1, raw));
     const s = r.s * (vid.videoWidth / result.W);
@@ -163,7 +163,7 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
     let last = PHASES[0];
     for (const p of PHASES) if (i >= result.phases[p[0]] - 1) last = p;
     $('lowerPhase').textContent = last[1];
-    $('lowerInfo').textContent = `${vid.currentTime.toFixed(2).replace('.', ',')} s`;
+    $('lowerInfo').textContent = result.slow > 1 ? `Slow motion ${result.slow}x` : `${vid.currentTime.toFixed(2).replace('.', ',')} s`;
     $('lower').hidden = false;
   }
 
@@ -228,40 +228,61 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
       const dur = vid.duration;
       // Tidsstämplarna till analysmotorn måste öka och följa bildrutornas avstånd
       const detect = (step) => { tsBase += step; return lm.detectForVideo(vid, Math.round(tsBase)).landmarks?.[0] || null; };
-      let t0 = 0, t1 = Math.min(dur, 30);
-      if (trim.start !== null || trim.end !== null) {
-        t0 = trim.start ?? 0; t1 = trim.end ?? dur;
-      } else if (dur > 6) {
-        // Grov sökning efter svingen, 8 bildrutor per sekund
-        const cf = 8, cEnd = Math.min(dur, 60), cn = Math.floor(cEnd * cf);
+      const speedSel = $('speed').value; // 'auto', '1', '4' eller '8'
+      const manual = trim.start !== null || trim.end !== null;
+      let k = speedSel === 'auto' ? 1 : Number(speedSel); // slow motion-faktor
+      let t0 = manual ? (trim.start ?? 0) : 0;
+      let t1 = manual ? (trim.end ?? dur) : Math.min(dur, 30 * k);
+      if (speedSel === 'auto' || (!manual && dur > 6)) {
+        // Grov sökning efter svingen (och slow motion-faktorn), 8 bildrutor per sekund
+        const cf = 8, cStart = manual ? t0 : 0, cEnd = manual ? t1 : Math.min(dur, 120);
+        const cn = Math.max(2, Math.floor((cEnd - cStart) * cf));
         const coarse = [];
         for (let i = 0; i < cn; i++) {
-          const t = i / cf;
+          const t = cStart + i / cf;
           await seekTo(t);
           coarse.push({ t, lm: detect(1000 / cf) });
           if (i % 2 === 0) progress(0.18 + 0.22 * (i / cn), `Letar efter svingen: ${fmtS(t)} av ${fmtS(cEnd)} s`);
         }
-        const w = findSwingWindow(coarse, vid.videoWidth, vid.videoHeight, cf, dur);
-        if (w) { t0 = w.start; t1 = w.end; trim.auto = { start: t0, end: t1 }; trimUI(); }
+        const w = findSwingWindow(coarse, vid.videoWidth, vid.videoHeight, cf, dur, speedSel === 'auto' ? 'auto' : k);
+        if (w) {
+          k = w.slow;
+          if (!manual) { t0 = w.start; t1 = w.end; trim.auto = { start: t0, end: t1 }; trimUI(); }
+        } else if (!manual) { t1 = Math.min(dur, 30 * k); }
       }
       const span = Math.max(0.5, t1 - t0);
-      fpsUsed = span <= 10 ? 60 : Math.max(15, Math.floor(600 / span));
-      const n = Math.floor(span * fpsUsed);
+      // Bildrutor att analysera: tätt i normal video, varje bildruta i slow motion (ca 120 verkliga per sekund)
+      let vfps = k === 1 ? (span <= 10 ? 60 : Math.max(15, Math.floor(600 / span))) : Math.max(10, Math.round(120 / k));
+      if (span * vfps > 900) vfps = Math.max(8, Math.floor(900 / span));
+      fpsUsed = vfps;
+      const n = Math.floor(span * vfps);
       const frames = [];
       for (let i = 0; i < n; i++) {
-        const t = t0 + i / fpsUsed;
+        const t = t0 + i / vfps;
         await seekTo(t);
-        frames.push({ t, lm: detect(1000 / fpsUsed) });
+        frames.push({ t, lm: detect(1000 / vfps) });
         if (i % 3 === 0) progress(0.4 + 0.56 * (i / n), `Analyserar svingen: bildruta ${i + 1} av ${n}`);
       }
-      const res = analyzeSwing(frames, {
-        W: vid.videoWidth, H: vid.videoHeight, fps: fpsUsed,
+      const opts = {
+        W: vid.videoWidth, H: vid.videoHeight, fps: vfps * k,
         hand: form.hand.value, view: form.view.value, heightCm: $('height').value, outcome: $('outcome').value,
-      });
+      };
+      let res = analyzeSwing(frames, opts);
+      // Ser nedsvingen för långsam ut trots normal hastighet: räkna om som slow motion
+      if (res.ok && speedSel === 'auto' && k === 1) {
+        const down = res.times.impact - res.times.top;
+        if (down > 0.6) {
+          k = down < 1.6 ? 4 : 8;
+          res = analyzeSwing(frames, { ...opts, fps: vfps * k });
+        }
+      }
+      if (res.ok) res.slow = k;
       if (!res.ok) { showErr(res.error); $('prog').hidden = true; return; }
       result = res;
       res.t0 = t0;
+      res.vfps = fpsUsed;
       progress(0.97, 'Tar fram bilder av faserna');
+      if (res.slow > 1) document.querySelector('.speeds [data-rate="1"]').click();
       await renderResults(res);
       $('prog').hidden = true;
       await seekTo(res.times.address);
@@ -311,7 +332,8 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
     $('totalTxt').textContent = `på ${res.metrics.length} hål`;
     $('boardTitle').textContent = over ? `${over} över par` : 'Par på alla hål';
     const parts = [[count('good'), 'par'], [count('ok'), 'bogey'], [count('bad'), 'dubbelbogey']].filter(([c]) => c).map(([c, w]) => `${c} ${w}`);
-    $('metaLine').textContent = `${parts.join(', ')}. Filmad ${viewTxt}${$('viewA').checked ? ' (avkänt)' : ''}, ${handTxt}, ${$('height').value} cm lång.`;
+    const slowTxt = res.slow > 1 ? `, slow motion ${res.slow}x${$('speed').value === 'auto' ? ' (avkänt)' : ''}` : '';
+    $('metaLine').textContent = `${parts.join(', ')}. Filmad ${viewTxt}${$('viewA').checked ? ' (avkänt)' : ''}${slowTxt}, ${handTxt}, ${$('height').value} cm lång.`;
 
     const first = res.metrics.find((m) => m.status !== 'good');
     const flagIcon = '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M11 32V5" stroke="#fff" stroke-width="3"/><path d="M12 5l17 6-17 6z" fill="#ffd23f"/><ellipse cx="11" cy="32" rx="7" ry="2" fill="#ffffff70"/></svg>';

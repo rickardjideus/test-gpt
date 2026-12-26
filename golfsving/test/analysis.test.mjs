@@ -272,4 +272,47 @@ test('ingen sving i klippet ger null', () => {
   assert.equal(findSwingWindow(frames, W, H, 8, 5), null);
 });
 
+test('slow motion: hittar svingen och faktorn', () => {
+  for (const k of [4, 8]) {
+    // Bakad slow motion: varje verklig bildruta (60/s) visas i k gånger längre tid
+    const swing = makeFrames(frontPose, {});
+    const all = [];
+    const pad = 3; // 3 s stillastående (videotid) före och efter
+    for (let i = 0; i < pad * 30; i++) all.push({ t: i / 30, lm: swing[0].lm });
+    swing.forEach((f, i) => all.push({ t: pad + (i / FPS) * k, lm: f.lm }));
+    const tEnd = all[all.length - 1].t;
+    for (let i = 1; i <= pad * 30; i++) all.push({ t: tEnd + i / 30, lm: swing[swing.length - 1].lm });
+    const dur = all[all.length - 1].t;
+    const sparse = [];
+    for (let t = 0; t < dur; t += 1 / 8) {
+      let j = 0; while (j < all.length - 1 && all[j + 1].t <= t) j++;
+      sparse.push({ t, lm: all[j].lm });
+    }
+    const w = findSwingWindow(sparse, W, H, 8, dur, 'auto');
+    assert.ok(w, 'fönster ' + k);
+    assert.equal(w.slow, k, 'faktor ' + JSON.stringify(w));
+    // Svingen i videotid: uppställning pad+0,6k, avslut pad+2,4k
+    assert.ok(w.start <= pad + 0.6 * k && w.end >= pad + 2.3 * k, JSON.stringify(w));
+    // Analys av fönstret med verklig bildfrekvens = videons * k
+    const vfps = 120 / k;
+    const win = [];
+    for (let t = w.start; t <= w.end; t += 1 / vfps) {
+      let j = 0; while (j < all.length - 1 && all[j + 1].t <= t) j++;
+      win.push({ t, lm: all[j].lm });
+    }
+    const res = analyzeSwing(win, { W, H, fps: vfps * k, heightCm: 180, view: 'auto', hand: 'R' });
+    assert.ok(res.ok, res.error);
+    const tempo = res.metrics.find((m) => m.id === 'tempo');
+    assert.ok(tempo && Math.abs(tempo.value - 3) < 0.6, 'tempo ' + (tempo && tempo.value) + ' ' + res.warnings);
+  }
+});
+
+test('normal hastighet känns av som 1', () => {
+  const swing = makeFrames(frontPose, {});
+  const sparse = swing.filter((_, i) => i % 8 === 0).map((f) => ({ t: f.t, lm: f.lm }));
+  const w = findSwingWindow(sparse, W, H, 7.5, 3.2, 'auto');
+  assert.ok(w);
+  assert.equal(w.slow, 1, JSON.stringify(w));
+});
+
 console.log(`\n${pass} tester godkända`);

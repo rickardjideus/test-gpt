@@ -89,7 +89,7 @@
         <ul class="tips">
           <li>Telefonen i höfthöjd, 3 till 4 meter bort, gärna på stativ.</li>
           <li>Hela kroppen och klubban i bild, från uppställning till avslut.</li>
-          <li>Bakre kameran, 60 bilder per sekund, inte slow motion.</li>
+          <li>Bakre kameran, 60 bilder per sekund, eller slow motion för fler detaljer.</li>
           <li>Appen hittar själv svingen i klippet, men du kan också beskära med knapparna under videon.</li>
         </ul>
       </div>
@@ -148,6 +148,15 @@
           <input type="radio" name="view" id="viewB" value="back"><label for="viewB">Bakifrån</label>
         </div>
       </fieldset>
+
+      <label class="full">Videons hastighet
+        <select id="speed">
+          <option value="auto">Känn av (normal eller slow motion)</option>
+          <option value="1">Normal hastighet</option>
+          <option value="4">Slow motion 120 bilder/s (4x)</option>
+          <option value="8">Slow motion 240 bilder/s (8x)</option>
+        </select>
+      </label>
 
       <div class="row2">
         <label>Din längd (cm)

@@ -162,27 +162,44 @@ export function findPhases(pts, n, fps) {
 }
 
 // Grov sökning: hittar var i ett längre klipp svingen sker, från glest tagna bildrutor.
-// Returnerar { start, end } i sekunder, eller null om ingen sving hittas.
-export function findSwingWindow(frames, W, H, fps, duration) {
+// fps och tider är videons egna. slow är slow motion-faktorn (1, 4, 8) eller 'auto'.
+// Returnerar { start, end, peak, slow, down } i videons sekunder, eller null om ingen sving hittas.
+export function findSwingWindow(frames, W, H, fps, duration, slow = 1) {
   const { pts, n, found } = prepare(frames, W, H, fps);
   if (n < 4 || found / n < 0.4) return null;
   const b = body(pts);
   const S = median(Array.from({ length: n }, (_, i) => b.chain(i)));
-  let best = -1, bestScore = 0;
+  const v = new Array(n).fill(0);
   for (let i = 1; i < n - 1; i++) {
     if (!frames[i].lm) continue;
     const h0 = b.hands(i - 1), h1 = b.hands(i + 1);
-    const v = Math.hypot(h1.x - h0.x, h1.y - h0.y) / (2 / fps) / S;
+    v[i] = Math.hypot(h1.x - h0.x, h1.y - h0.y) / (2 / fps) / S;
+  }
+  const look = Math.round(3 * fps);
+  let best = -1, bestScore = 0;
+  for (let i = 1; i < n - 1; i++) {
     // Svingen: snabba händer som strax innan varit ovanför axlarna
     let above = false;
-    for (let k = Math.max(0, i - Math.round(1.2 * fps)); k < i; k++) if (b.hands(k).y < b.sh(k).y) { above = true; break; }
-    const score = v * (above ? 1 : 0.3);
+    for (let k = Math.max(0, i - look); k < i; k++) if (b.hands(k).y < b.sh(k).y) { above = true; break; }
+    const score = v[i] * (above ? 1 : 0.5);
     if (score > bestScore) { bestScore = score; best = i; }
   }
-  if (best < 0 || bestScore < 1.2) return null;
+  // Händerna måste röra sig klart snabbare än skakningar i punkterna (även i 8x slow motion)
+  if (best < 0 || v[best] < 0.25) return null;
   const tPeak = frames[best].t;
-  const start = Math.max(0, tPeak - 2.4), end = Math.min(duration, tPeak + 1.8);
-  return { start, end, peak: tPeak };
+
+  // Nedsvingens längd i videotid: från högsta handläget före toppfarten
+  let top = best;
+  for (let i = best; i >= Math.max(0, best - Math.round(20 * fps)); i--) {
+    if (b.hands(i).y < b.hands(top).y) top = i;
+    // sluta när händerna är nere vid uppställningen igen
+    if (i < top && b.hands(i).y > b.hands(best).y) break;
+  }
+  const down = tPeak - frames[top].t;
+  let k = slow;
+  if (slow === 'auto') k = down < 0.6 ? 1 : down < 1.6 ? 4 : 8;
+  const start = Math.max(0, tPeak - 2.4 * k), end = Math.min(duration, tPeak + 1.8 * k);
+  return { start, end, peak: tPeak, slow: k, down };
 }
 
 const STATUS_RANK = { bad: 0, ok: 1, good: 2, info: 3 };
