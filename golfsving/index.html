@@ -15,44 +15,8 @@
 <body>
 
 <header class="hero">
-  <svg class="course" id="course" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <defs>
-      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" class="sky1"/><stop offset="1" class="sky2"/>
-      </linearGradient>
-      <pattern id="mow" width="90" height="90" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)">
-        <rect width="45" height="90" class="fw1"/><rect x="45" width="45" height="90" class="fw2"/>
-      </pattern>
-      <pattern id="mowG" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
-        <rect width="13" height="26" class="gr1"/><rect x="13" width="13" height="26" class="gr2"/>
-      </pattern>
-    </defs>
-    <rect width="1200" height="560" fill="url(#sky)"/>
-    <circle cx="930" cy="150" r="56" class="sun"/>
-    <path class="hill" d="M0 300 C160 250 300 270 430 245 C590 215 700 260 860 230 C1000 205 1100 240 1200 225 V560 H0Z"/>
-    <path class="trees" d="M0 318 q20-46 40-6 q18-50 42-4 q24-58 48-2 q16-40 38 0 q22-52 46 2 q20-44 40-4 q26-60 52 0 q18-36 40 2 q22-48 46 0 q20-40 44 4 V360 H0Z"/>
-    <path class="trees" d="M760 300 q22-50 44-6 q20-56 46-2 q18-44 40 2 q24-54 48-2 q20-46 44 2 q24-58 50 0 q18-40 42 4 q22-50 46 0 q20-46 44 4 q24-52 48 0 q20-40 48 6 V360 H760Z"/>
-    <path class="rough" d="M0 352 C220 330 420 350 640 336 C860 322 1020 344 1200 330 V560 H0Z"/>
-    <path fill="url(#mow)" d="M-40 560 C120 470 300 420 520 392 C700 370 880 362 1240 366 V560Z"/>
-    <path class="bunker" d="M700 420 c40-22 120-26 170-8 c26 10 6 32-36 34 c-60 4-120 2-140-8 c-14-6-6-14 6-18z"/>
-    <ellipse cx="1010" cy="384" rx="150" ry="30" fill="url(#mowG)"/>
-    <ellipse cx="1030" cy="386" rx="7" ry="2.6" class="cup"/>
-    <path d="M1030 386 V250" class="pin"/>
-    <path d="M1031 252 L1092 270 L1031 288Z" class="flag"/>
-    <path d="M786 476 C850 250 940 230 1028 382" class="tracer"/>
-    <g class="golfer" transform="translate(752 362) scale(1.18)">
-      <path class="arc" d="M-30 92 C40 100 92 10 62 -78 C44 -128 -10 -146 -52 -128"/>
-      <circle cx="10" cy="-92" r="12" class="fill"/>
-      <path d="M0 0 L7 -68" class="body"/>
-      <path d="M6 -64 L26 -88 L-10 -112" class="limb"/>
-      <path d="M4 -62 L16 -94 L-10 -110" class="limb"/>
-      <path d="M-10 -111 L-66 -70" class="club"/>
-      <path d="M4 0 L10 46 L8 92" class="limb"/>
-      <path d="M-4 0 L-12 44 L-30 84 L-24 94" class="limb"/>
-      <path d="M2 94 H26" class="limb"/>
-    </g>
-    <circle cx="786" cy="478" r="4" class="ball tee"/>
-  </svg>
+  <img class="course" src="img/green-1600.jpg" srcset="img/green-900.jpg 900w, img/green-1600.jpg 1600w" sizes="100vw" alt="" fetchpriority="high">
+  <div class="heroShade" aria-hidden="true"></div>
   <div class="wrap heroText">
     <p class="kicker">Din egen svingcoach i mobilen</p>
     <h1>Svinganalys</h1>
@@ -197,6 +161,7 @@
         <div class="total">
           <b id="totalScore">E</b>
           <span id="totalTxt">mot par</span>
+          <span id="parShare" class="share"></span>
         </div>
       </div>
     </div>
@@ -206,9 +171,23 @@
       <h2>Svingsekvensen</h2>
       <div class="thumbs scroll" id="thumbs"></div>
       <h2>Hål för hål</h2>
-      <p class="sub">Par betyder att måttet ligger där det brukar för bra slag. Tryck på ett hål för förklaring och övning.</p>
+      <details class="how" id="how" open>
+        <summary>Så räknas din score</summary>
+        <div class="howIn">
+          <p>Appen mäter ett antal saker i din sving, till exempel tempo och hur mycket huvudet rör sig. Varje mått är ett hål med par 4, och mätaren visar var ditt värde hamnade.</p>
+          <ul>
+            <li><span class="sym par">4</span><span><b>Par: på fairway.</b> Värdet ligger där det brukar för bra slag. Ingenting att ändra.</span></li>
+            <li><span class="sym bogey">5</span><span><b>Bogey: i ruffen.</b> Lite utanför. Kan bli bättre, men är sällan det som förstör slaget.</span></li>
+            <li><span class="sym dbl">6</span><span><b>Dubbelbogey: out of bounds.</b> Långt utanför. Börja träna här.</span></li>
+          </ul>
+          <p>Totalen är hur många slag över par du hamnade, sammanlagt för alla hål. Antalet hål beror på vinkeln: framifrån och bakifrån ser appen olika saker, så jämför helst svingar som är filmade från samma håll.</p>
+          <div class="gauge demo" aria-hidden="true"><span class="ruff" style="left:15%;width:70%"></span><span class="zone" style="left:30%;width:40%"></span><span class="mark" style="left:62%"></span></div>
+          <div class="gkey" aria-hidden="true"><span class="k ob">Out of bounds</span><span class="k rf">Ruff</span><span class="k fw">Fairway</span><span class="k ball">Ditt värde</span></div>
+          <p class="note">Gränserna bygger på vanliga värden för bra amatörer och proffs och är ungefärliga. De är inte anpassade efter din kropp, klubba eller spelstil, så se dem som en vägledning.</p>
+        </div>
+      </details>
+      <p class="sub">Tryck på ett hål för förklaring och övning.</p>
       <div class="card" id="cards"></div>
-      <p class="legend"><span class="sym par">4</span> Par <span class="sym bogey">5</span> Bogey: kan bli bättre <span class="sym dbl">6</span> Dubbelbogey: jobba på detta</p>
     </div>
   </section>
 

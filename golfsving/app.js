@@ -93,10 +93,6 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
     document.querySelectorAll('.speeds button').forEach((x) => x.classList.toggle('on', x === b));
   }));
   // Startbilden: på smal skärm visas högra delen av banan med flaggan
-  const course = $('course');
-  const fitCourse = () => course.setAttribute('preserveAspectRatio', innerWidth < 700 ? 'xMaxYMax slice' : 'xMidYMax slice');
-  fitCourse();
-  addEventListener('resize', fitCourse);
   const loop = () => { draw(); if (!vid.paused && !vid.ended) requestAnimationFrame(loop); };
   new ResizeObserver(draw).observe($('vbox'));
 
@@ -330,6 +326,7 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
     const handTxt = res.hand === 'R' ? 'högerhänt' : 'vänsterhänt';
     $('totalScore').textContent = over ? `+${over}` : '±0';
     $('totalTxt').textContent = `på ${res.metrics.length} hål`;
+    $('parShare').textContent = `${count('good')} av ${res.metrics.length} hål på par (${Math.round((count('good') / res.metrics.length) * 100)} %)`;
     $('boardTitle').textContent = over ? `${over} över par` : 'Par på alla hål';
     const parts = [[count('good'), 'par'], [count('ok'), 'bogey'], [count('bad'), 'dubbelbogey']].filter(([c]) => c).map(([c, w]) => `${c} ${w}`);
     const slowTxt = res.slow > 1 ? `, slow motion ${res.slow}x${$('speed').value === 'auto' ? ' (avkänt)' : ''}` : '';
@@ -349,16 +346,46 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
     const linkTxt = { slice: 'din slice', hook: 'din hook', topp: 'toppade slag', duff: 'duffen', kort: 'korta slag' }[outcome];
     const SYM = { good: 'par', ok: 'bogey', bad: 'dbl' };
     const LABEL = { good: 'Par', ok: 'Bogey', bad: 'Dubbelbogey' };
-    const fmt = (v) => String(v).replace('.', ',');
+    const fmt = (v) => String(r1(v)).replace('.', ',');
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const unitTxt = (u) => (u === ':1' ? '' : u === '°' || u === '%' ? u : ' ' + u);
+    const val = (v, m) => (m.unit === ':1' ? `${fmt(v)} : 1` : m.unit === '%' ? `${fmt(v)} %` : `${fmt(v)}${unitTxt(m.unit)}`);
+    // Värde med riktningsord, till exempel "4 cm mot målet"
+    const wd = (v, m) => {
+      if (!m.words) return val(v, m);
+      const [p, n] = m.words, w = v >= 0 ? p : n;
+      return `${fmt(Math.abs(v))}${w.startsWith('°') ? '' : ' '}${w}`;
+    };
+    // "Bra är ..." i klartext utifrån fairwayns gränser
+    const goodTxt = (m) => {
+      const sc = m.scale;
+      if (sc.goodMin <= sc.min || sc.goodMin <= -29) return `högst ${wd(sc.goodMax, m)}`;
+      if (sc.goodMax >= sc.max) return `minst ${wd(sc.goodMin, m)}`;
+      if (m.words && sc.goodMin < 0 && sc.goodMax > 0) return `högst ${wd(sc.goodMin, m)} eller ${wd(sc.goodMax, m)}`;
+      return `${wd(sc.goodMin, m)} till ${wd(sc.goodMax, m)}`;
+    };
+    const missTxt = (m) => {
+      if (m.status === 'good') return 'på fairway';
+      const sc = m.scale, d = m.value < sc.goodMin ? sc.goodMin - m.value : m.value - sc.goodMax;
+      return `${val(d, m).replace(' : 1', '')} utanför fairway`;
+    };
+    const gauge = (m, cls = '') => {
+      const sc = m.scale, span = sc.max - sc.min;
+      const pos = (v) => Math.max(0, Math.min(100, ((v - sc.min) / span) * 100));
+      const oMin = sc.okMin ?? sc.goodMin, oMax = sc.okMax ?? sc.goodMax;
+      return `<div class="gauge ${cls}" aria-hidden="true"><span class="ruff" style="left:${pos(oMin)}%;width:${pos(oMax) - pos(oMin)}%"></span><span class="zone" style="left:${pos(sc.goodMin)}%;width:${pos(sc.goodMax) - pos(sc.goodMin)}%"></span><span class="mark ${SYM[m.status]}" style="left:${pos(m.value)}%"></span></div>`;
+    };
+    $('how').open = !localStorage.getItem('golfsving-how');
+    $('how').ontoggle = () => { if (!$('how').open) localStorage.setItem('golfsving-how', '1'); };
     $('cards').innerHTML = `<div class="head"><span>Hål</span><span>Mått</span><span>Ditt värde</span><span>Score</span></div>` +
       res.metrics.map((m, idx) => {
-        const sc = m.scale, span = sc.max - sc.min;
-        const pos = (v) => Math.max(0, Math.min(100, ((v - sc.min) / span) * 100));
+        const sc = m.scale;
+        const label = `${LABEL[m.status]}: ${m.name}, ${m.display}. Bra är ${goodTxt(m)}.`;
         return `<details${m.status === 'bad' ? ' open' : ''}>
-          <summary><span class="no">${idx + 1}</span><span class="nm">${esc(m.name)}${m.linked && linkTxt ? `<small>Kan förklara ${linkTxt}</small>` : ''}</span><span class="vl">${esc(m.display)}</span><span class="sym ${SYM[m.status]}" aria-label="${LABEL[m.status]}" title="${LABEL[m.status]}">${4 + strokes[m.status]}</span></summary>
+          <summary aria-label="${esc(label)}"><span class="no">${idx + 1}</span><span class="nm">${esc(m.name)}<span class="good">Bra är ${esc(goodTxt(m))}. <b class="${SYM[m.status]}">${esc(missTxt(m))}</b></span>${m.linked && linkTxt ? `<small>Kan förklara ${linkTxt}</small>` : ''}</span><span class="vl">${esc(m.display)}</span><span class="sym ${SYM[m.status]}" title="${LABEL[m.status]}">${4 + strokes[m.status]}</span>${gauge(m, 'mini')}</summary>
           <div class="more">
-            <div><div class="gauge" aria-hidden="true"><span class="zone" style="left:${pos(sc.goodMin)}%;width:${pos(sc.goodMax) - pos(sc.goodMin)}%"></span><span class="mark" style="left:${pos(m.value)}%"></span></div>
-            <div class="gscale"><span>${fmt(sc.min)}</span><span>Fairway: ${fmt(sc.goodMin)} till ${fmt(sc.goodMax)} ${esc(m.unit)}</span><span>${fmt(sc.max)}</span></div></div>
+            <div>${gauge(m)}
+            <div class="gscale"><span>${esc(wd(sc.min, m))}</span><span>${esc(wd(sc.max, m))}</span></div></div>
             <p class="det">${esc(m.detail)}</p>
             <p>${esc(m.summary)}</p>
             ${m.drill ? `<div class="range"><b>På rangen</b>${esc(m.drill)}</div>` : ''}

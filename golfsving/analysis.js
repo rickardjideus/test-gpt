@@ -290,7 +290,7 @@ export function analyzeSwing(frames, opts) {
       add({
         id: 'tempo', name: 'Tempo', value: r1(ratioT), unit: ':1', display: `${r1(ratioT).toFixed(1).replace('.', ',')} : 1`,
         detail: `Baksving ${back.toFixed(2).replace('.', ',')} s, nedsving ${down.toFixed(2).replace('.', ',')} s`,
-        status, scale: { min: 1, max: 5, goodMin: 2.5, goodMax: 3.6 },
+        status, scale: { min: 1, max: 5, goodMin: 2.5, goodMax: 3.6, okMin: 2, okMax: 4.3 },
         summary: status === 'good' ? 'Bra rytm. Baksvingen tar ungefär tre gånger så lång tid som nedsvingen, som hos de flesta bra spelare.' + precise
           : ratioT < 2.5 ? 'Baksvingen är kort i förhållande till nedsvingen. Det tyder på att du stressar upp klubban och börjar nedsvingen för tidigt.' + precise
             : 'Baksvingen är lång i förhållande till nedsvingen, eller så stannar du upp i toppen. Det kan ge en tveksam och kraftlös nedsving.' + precise,
@@ -309,9 +309,9 @@ export function analyzeSwing(frames, opts) {
     const status = grade(Math.abs(v), 0, 3.5, 0, 6.5);
     add({
       id: 'headHeight', name: 'Huvudets höjd', value: r1(v), unit: 'cm',
-      display: v >= 0 ? `${r0(v)} cm upp` : `${r0(-v)} cm ner`,
+      display: v >= 0 ? `${r0(v)} cm upp` : `${r0(-v)} cm ner`, words: ['cm upp', 'cm ner'],
       detail: 'Skillnad mellan uppställning och träff (eller lägsta punkt i nedsvingen)',
-      status, scale: { min: -12, max: 12, goodMin: -3.5, goodMax: 3.5 },
+      status, scale: { min: -12, max: 12, goodMin: -3.5, goodMax: 3.5, okMin: -6.5, okMax: 6.5 },
       summary: status === 'good' ? 'Huvudet håller samma höjd genom svingen. Det ger en jämn träffpunkt.'
         : v > 0 ? `Huvudet åker upp ${r0(v)} cm till träffen. Du reser dig, och då lyfter klubban också. Vanlig orsak till toppade slag.`
           : `Huvudet sjunker ${r0(-v)} cm i nedsvingen. Klubban hamnar då lägre, och det ger lätt slag i marken före bollen.`,
@@ -329,9 +329,9 @@ export function analyzeSwing(frames, opts) {
       const status = grade(v, -3, 8, -6, 12);
       add({
         id: 'headBack', name: 'Huvudet i baksvingen', value: r1(v), unit: 'cm',
-        display: v >= 0 ? `${r0(v)} cm bakåt` : `${r0(-v)} cm mot målet`,
+        display: v >= 0 ? `${r0(v)} cm bakåt` : `${r0(-v)} cm mot målet`, words: ['cm bakåt', 'cm mot målet'],
         detail: 'Sidledsrörelse från uppställning till toppen',
-        status, scale: { min: -12, max: 20, goodMin: -3, goodMax: 8 },
+        status, scale: { min: -12, max: 20, goodMin: -3, goodMax: 8, okMin: -6, okMax: 12 },
         summary: status === 'good' ? 'Huvudet rör sig lite eller inte alls i sidled i baksvingen. Bra centrerad rotation.'
           : v > 0 ? `Huvudet glider ${r0(v)} cm bakåt. Du skjuter kroppen åt sidan i stället för att rotera, och måste sedan hinna tillbaka till bollen.`
             : `Huvudet rör sig ${r0(-v)} cm mot målet i baksvingen. Det är en del av en omvänd pivot, där vikten hamnar på fel fot i toppen.`,
@@ -345,9 +345,9 @@ export function analyzeSwing(frames, opts) {
       const status = grade(v, -10, 3, -14, 7);
       add({
         id: 'headImpact', name: 'Huvudet vid träff', value: r1(v), unit: 'cm',
-        display: v >= 0 ? `${r0(v)} cm mot målet` : `${r0(-v)} cm bakom`,
+        display: v >= 0 ? `${r0(v)} cm mot målet` : `${r0(-v)} cm bakom`, words: ['cm mot målet', 'cm bakom'],
         detail: 'Huvudets läge vid träff jämfört med uppställningen',
-        status, scale: { min: -16, max: 14, goodMin: -10, goodMax: 3 },
+        status, scale: { min: -16, max: 14, goodMin: -10, goodMax: 3, okMin: -14, okMax: 7 },
         summary: status === 'good' ? 'Huvudet är kvar bakom bollen i träffen. Det ger plats för armarna och ett rakare slag.'
           : v > 0 ? `Huvudet glider ${r0(v)} cm före bollen i träffen. Det gör ofta att klubban kommer in för brant och utifrån, med slice eller pull som följd.`
             : `Huvudet hänger kvar ${r0(-v)} cm bakom. Lite bakom är bra, men så mycket betyder ofta att vikten stannar på bakre foten.`,
@@ -362,9 +362,9 @@ export function analyzeSwing(frames, opts) {
       const status = grade(v, -4, 5, -8, 10);
       add({
         id: 'sway', name: 'Höfterna i baksvingen', value: r1(v), unit: 'cm',
-        display: v >= 0 ? `${r0(v)} cm bakåt` : `${r0(-v)} cm mot målet`,
+        display: v >= 0 ? `${r0(v)} cm bakåt` : `${r0(-v)} cm mot målet`, words: ['cm bakåt', 'cm mot målet'],
         detail: 'Höfternas sidledsrörelse från uppställning till toppen',
-        status, scale: { min: -12, max: 20, goodMin: -4, goodMax: 5 },
+        status, scale: { min: -12, max: 20, goodMin: -4, goodMax: 5, okMin: -8, okMax: 10 },
         summary: status === 'good' ? 'Höfterna roterar på stället utan att glida åt sidan. Det håller dig centrerad.'
           : v > 0 ? `Höfterna glider ${r0(v)} cm bort från målet (sway). Då är det svårt att komma tillbaka i tid, och träffen blir ojämn.`
             : `Höfterna rör sig ${r0(-v)} cm mot målet i baksvingen. Vikten hamnar på främre foten i toppen, vilket brukar ge svaga slag.`,
@@ -379,9 +379,9 @@ export function analyzeSwing(frames, opts) {
       const status = grade(tilt, 2, 45, -3, 45);
       add({
         id: 'reversePivot', name: 'Överkroppen i toppen', value: r0(tilt), unit: '°',
-        display: tilt >= 0 ? `${r0(tilt)}° bort från målet` : `${r0(-tilt)}° mot målet`,
+        display: tilt >= 0 ? `${r0(tilt)}° bort från målet` : `${r0(-tilt)}° mot målet`, words: ['° bort från målet', '° mot målet'],
         detail: 'Ryggens lutning i sidled i toppen av baksvingen',
-        status, scale: { min: -15, max: 25, goodMin: 2, goodMax: 25 },
+        status, scale: { min: -15, max: 25, goodMin: 2, goodMax: 25, okMin: -3, okMax: 45 },
         summary: status === 'good' ? 'Överkroppen lutar lätt bort från målet i toppen. Det betyder att vikten ligger på bakre benet, som den ska.'
           : `Överkroppen lutar mot målet i toppen (omvänd pivot). Vikten hamnar då på bakre foten i träffen, vilket ofta ger slice, toppade slag och dålig längd.`,
         drill: status === 'good' ? '' : 'Tänk att bakre axeln går bakåt och upp i baksvingen, och att bröstet pekar bakom bollen i toppen. Träna långsamt framför en spegel.',
@@ -394,9 +394,9 @@ export function analyzeSwing(frames, opts) {
       const status = grade(v, 4, 30, 0, 30);
       add({
         id: 'weightImpact', name: 'Viktförflyttning vid träff', value: r1(v), unit: 'cm',
-        display: v >= 0 ? `${r0(v)} cm mot målet` : `${r0(-v)} cm bakåt`,
+        display: v >= 0 ? `${r0(v)} cm mot målet` : `${r0(-v)} cm bakåt`, words: ['cm mot målet', 'cm bakåt'],
         detail: 'Höfternas läge vid träff jämfört med uppställningen',
-        status, scale: { min: -10, max: 20, goodMin: 4, goodMax: 20 },
+        status, scale: { min: -10, max: 20, goodMin: 4, goodMax: 20, okMin: 0, okMax: 30 },
         summary: status === 'good' ? `Höfterna har flyttat ${r0(v)} cm mot målet i träffen. Vikten är på väg över till främre foten.`
           : v >= 0 ? 'Höfterna flyttar sig bara lite mot målet. Mer viktförflyttning ger bättre bollträff och längd.'
             : 'Höfterna är kvar bakom uppställningsläget i träffen. Du hänger kvar på bakre foten, vilket ofta ger duff, toppade slag eller hook.',
@@ -415,7 +415,7 @@ export function analyzeSwing(frames, opts) {
         add({
           id: 'weightFinish', name: 'Vikt i avslutet', value: pct, unit: '%', display: `${pct} % över främre foten`,
           detail: 'Höfternas läge mellan bakre (0 %) och främre fot (100 %) i avslutet',
-          status, scale: { min: 0, max: 120, goodMin: 80, goodMax: 120 },
+          status, scale: { min: 0, max: 120, goodMin: 80, goodMax: 120, okMin: 60, okMax: 200 },
           summary: status === 'good' ? 'Du avslutar med vikten över främre foten. Bra fullföljd.'
             : 'Höfterna är inte hela vägen över främre foten i avslutet. Vikten stannar delvis bak, vilket kostar längd och jämnhet.',
           drill: status === 'good' ? '' : 'Håll avslutet i tre sekunder efter varje slag: bältesspännet mot målet, bakre foten på tå och all vikt på främre foten.',
@@ -430,7 +430,7 @@ export function analyzeSwing(frames, opts) {
       add({
         id: 'leadArm', name: `${leadName[0].toUpperCase() + leadName.slice(1)} arm i toppen`, value: r0(ang), unit: '°', display: `${r0(ang)}°`,
         detail: 'Vinkeln i armbågen (180° är helt rak). Mätningen är ungefärlig från video.',
-        status, scale: { min: 110, max: 180, goodMin: 158, goodMax: 180 },
+        status, scale: { min: 110, max: 180, goodMin: 158, goodMax: 180, okMin: 140, okMax: 180 },
         summary: status === 'good' ? `${leadName[0].toUpperCase() + leadName.slice(1)} arm är nästan rak i toppen. Det ger en bred båge och jämn träff.`
           : `${leadName[0].toUpperCase() + leadName.slice(1)} arm böjs mycket i toppen. Bågen blir kortare, och det blir svårare att träffa på samma ställe varje gång.`,
         drill: status === 'good' ? '' : 'Gör baksvingar med bara vänster arm (höger arm för vänsterhänta) och en kort klubba. Sväng bara så långt armen kan vara rak.',
@@ -446,7 +446,7 @@ export function analyzeSwing(frames, opts) {
         id: 'rotation', name: 'Rotation i toppen', value: r0(shT), unit: '°',
         display: `Axlar ca ${r0(shT)}°, höfter ca ${r0(hipT)}°`,
         detail: 'Uppskattad vridning från axlarnas och höfternas bredd i bilden',
-        status, scale: { min: 30, max: 100, goodMin: 75, goodMax: 95 },
+        status, scale: { min: 30, max: 100, goodMin: 75, goodMax: 95, okMin: 60, okMax: 95 },
         summary: status === 'good' ? `Bra axelvridning. Axlarna vrider sig ungefär dubbelt så mycket som höfterna${hipT > 60 ? ', men höfterna vrider sig mycket, vilket kan minska spänsten i svingen' : ''}.`
           : 'Axlarna vrider sig för lite i baksvingen. Svingen blir då armstyrd, med mindre kraft och ofta en bana utifrån och in.',
         drill: status === 'good' ? '' : 'Lägg en klubba över axlarna och vrid tills den pekar på bollen (eller bakom den) i toppen. Låt bakre höften vrida sig bakåt, utan att glida åt sidan.',
@@ -467,9 +467,9 @@ export function analyzeSwing(frames, opts) {
       const status = grade(v, -4, 5, -8, 10);
       add({
         id: 'earlyExt', name: 'Ryggvinkel vid träff', value: r0(v), unit: '°',
-        display: v >= 0 ? `${r0(v)}° mer upprätt` : `${r0(-v)}° mer framåtböjd`,
+        display: v >= 0 ? `${r0(v)}° mer upprätt` : `${r0(-v)}° mer framåtböjd`, words: ['° mer upprätt', '° mer framåtböjd'],
         detail: `Uppställning ${r0(sA)}°, träff ${r0(sI)}° (lutning framåt från lodrätt)`,
-        status, scale: { min: -12, max: 20, goodMin: -4, goodMax: 5 },
+        status, scale: { min: -12, max: 20, goodMin: -4, goodMax: 5, okMin: -8, okMax: 10 },
         summary: status === 'good' ? 'Du håller ryggvinkeln från uppställningen genom träffen. Det ger en stabil svingbana.'
           : v > 0 ? `Du reser dig ${r0(v)}° i nedsvingen (early extension). Armarna får för lite plats, och det ger ofta slice, shank eller toppade slag.`
             : `Du böjer dig ${r0(-v)}° längre fram i nedsvingen. Det kan ge slag i marken och en brant bana.`,
@@ -483,9 +483,9 @@ export function analyzeSwing(frames, opts) {
       const status = grade(v, -10, 4, -14, 8);
       add({
         id: 'hipsToBall', name: 'Höfterna mot bollen', value: r1(v), unit: 'cm',
-        display: v >= 0 ? `${r0(v)} cm mot bollen` : `${r0(-v)} cm bort från bollen`,
+        display: v >= 0 ? `${r0(v)} cm mot bollen` : `${r0(-v)} cm bort från bollen`, words: ['cm mot bollen', 'cm bort från bollen'],
         detail: 'Höfternas läge vid träff jämfört med uppställningen',
-        status, scale: { min: -12, max: 16, goodMin: -10, goodMax: 4 },
+        status, scale: { min: -12, max: 16, goodMin: -10, goodMax: 4, okMin: -14, okMax: 8 },
         summary: status === 'good' ? 'Höfterna stannar kvar och roterar i stället för att trycka fram mot bollen.'
           : `Höfterna trycks ${r0(v)} cm fram mot bollen i träffen. Armarna blir trånga, och du måste parera med händerna.`,
         drill: status === 'good' ? '' : 'Samma stolövning: håll baken mot stolen eller väggen genom träffen och känn att höfterna roterar bakåt.',
@@ -498,9 +498,9 @@ export function analyzeSwing(frames, opts) {
       const status = grade(v, -6, 4, -10, 8);
       add({
         id: 'headBack', name: 'Huvudet mot bollen', value: r1(v), unit: 'cm',
-        display: v >= 0 ? `${r0(v)} cm mot bollen` : `${r0(-v)} cm bort från bollen`,
+        display: v >= 0 ? `${r0(v)} cm mot bollen` : `${r0(-v)} cm bort från bollen`, words: ['cm mot bollen', 'cm bort från bollen'],
         detail: 'Huvudets rörelse framåt eller bakåt från uppställning till träff',
-        status, scale: { min: -12, max: 14, goodMin: -6, goodMax: 4 },
+        status, scale: { min: -12, max: 14, goodMin: -6, goodMax: 4, okMin: -10, okMax: 8 },
         summary: status === 'good' ? 'Huvudet håller avståndet till bollen. Bra balans.'
           : v > 0 ? `Huvudet rör sig ${r0(v)} cm mot bollen. Vikten hamnar på tårna, och träffen blir ojämn.`
             : `Huvudet drar sig ${r0(-v)} cm bort från bollen. Vikten går mot hälarna, och klubban hamnar lätt längre in.`,
@@ -516,9 +516,9 @@ export function analyzeSwing(frames, opts) {
       const status = grade(v, -10, 10, -15, 20);
       add({
         id: 'trailKnee', name: `${trailName[0].toUpperCase() + trailName.slice(1)} knä i baksvingen`, value: r0(v), unit: '°',
-        display: v >= 0 ? `${r0(v)}° rakare` : `${r0(-v)}° mer böjt`,
+        display: v >= 0 ? `${r0(v)}° rakare` : `${r0(-v)}° mer böjt`, words: ['° rakare', '° mer böjt'],
         detail: `Knävinkel ${r0(kA)}° i uppställningen, ${r0(kT)}° i toppen`,
-        status, scale: { min: -15, max: 35, goodMin: -10, goodMax: 10 },
+        status, scale: { min: -15, max: 35, goodMin: -10, goodMax: 10, okMin: -15, okMax: 20 },
         summary: status === 'good' ? `${trailName[0].toUpperCase() + trailName.slice(1)} knä behåller böjningen i baksvingen. Det ger en stabil bas att rotera mot.`
           : v > 0 ? `${trailName[0].toUpperCase() + trailName.slice(1)} knä sträcks ut ${r0(v)}° i baksvingen. Då tappar du hållningen och höjden, och det blir svårt att träffa rent.`
             : `${trailName[0].toUpperCase() + trailName.slice(1)} knä böjs mer i baksvingen. Du sjunker ihop, vilket kan ge duff.`,
@@ -547,9 +547,9 @@ export function analyzeSwing(frames, opts) {
         const status = grade(v, -30, 2, -30, 7);
         add({
           id: 'overTop', name: 'Händernas väg i nedsvingen', value: r1(v), unit: 'cm',
-          display: v >= 0 ? `${r0(v)} cm utanför baksvingen` : `${r0(-v)} cm innanför baksvingen`,
+          display: v >= 0 ? `${r0(v)} cm utanför baksvingen` : `${r0(-v)} cm innanför baksvingen`, words: ['cm utanför baksvingen', 'cm innanför baksvingen'],
           detail: 'Händernas läge i början av nedsvingen jämfört med baksvingen på samma höjd',
-          status, scale: { min: -15, max: 15, goodMin: -15, goodMax: 2 },
+          status, scale: { min: -15, max: 15, goodMin: -15, goodMax: 2, okMin: -30, okMax: 7 },
           summary: status === 'good' ? 'Händerna kommer ner innanför eller på samma bana som i baksvingen. Det ger en bana inifrån som gör det lättare att slå rakt eller med draw.'
             : `Händerna går utåt mot bollen i början av nedsvingen (över toppen). Klubban kommer då utifrån och in, vilket är den vanligaste orsaken till slice och pull.`,
           drill: status === 'good' ? '' : 'Starta nedsvingen med att låta händerna falla rakt ner mot bakre fickan innan axlarna vrider. Lägg en headcover strax utanför bollen och slå utan att träffa den.',
