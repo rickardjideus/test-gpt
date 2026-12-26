@@ -161,6 +161,30 @@ export function findPhases(pts, n, fps) {
   return { address, top, impact, finish, S, speed, hx, hy, warnings };
 }
 
+// Grov sökning: hittar var i ett längre klipp svingen sker, från glest tagna bildrutor.
+// Returnerar { start, end } i sekunder, eller null om ingen sving hittas.
+export function findSwingWindow(frames, W, H, fps, duration) {
+  const { pts, n, found } = prepare(frames, W, H, fps);
+  if (n < 4 || found / n < 0.4) return null;
+  const b = body(pts);
+  const S = median(Array.from({ length: n }, (_, i) => b.chain(i)));
+  let best = -1, bestScore = 0;
+  for (let i = 1; i < n - 1; i++) {
+    if (!frames[i].lm) continue;
+    const h0 = b.hands(i - 1), h1 = b.hands(i + 1);
+    const v = Math.hypot(h1.x - h0.x, h1.y - h0.y) / (2 / fps) / S;
+    // Svingen: snabba händer som strax innan varit ovanför axlarna
+    let above = false;
+    for (let k = Math.max(0, i - Math.round(1.2 * fps)); k < i; k++) if (b.hands(k).y < b.sh(k).y) { above = true; break; }
+    const score = v * (above ? 1 : 0.3);
+    if (score > bestScore) { bestScore = score; best = i; }
+  }
+  if (best < 0 || bestScore < 1.2) return null;
+  const tPeak = frames[best].t;
+  const start = Math.max(0, tPeak - 2.4), end = Math.min(duration, tPeak + 1.8);
+  return { start, end, peak: tPeak };
+}
+
 const STATUS_RANK = { bad: 0, ok: 1, good: 2, info: 3 };
 
 // Kopplingar mellan slagets utfall och de mått som oftast förklarar det

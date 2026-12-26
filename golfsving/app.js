@@ -1,4 +1,4 @@
-import { analyzeSwing, BONES, P } from './analysis.js';
+import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
 
 {
   const $ = (id) => document.getElementById(id);
@@ -7,6 +7,34 @@ import { analyzeSwing, BONES, P } from './analysis.js';
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   let landmarker = null, tsBase = 0, url = null, result = null, fpsUsed = 30, busy = false;
+  // Beskärning: manuellt satta gränser, eller fönstret som hittades automatiskt
+  const trim = { start: null, end: null, auto: null };
+  const fmtS = (t) => t.toFixed(1).replace('.', ',');
+  function trimUI() {
+    const d = vid.duration || 0;
+    const manual = trim.start !== null || trim.end !== null;
+    const a = manual ? (trim.start ?? 0) : trim.auto?.start, b = manual ? (trim.end ?? d) : trim.auto?.end;
+    $('trimAuto').disabled = !manual;
+    if (d && a !== undefined) {
+      $('band').hidden = false;
+      $('band').style.left = `calc((100% - 16px) * ${a / d})`;
+      $('band').style.width = `calc((100% - 16px) * ${(b - a) / d})`;
+    } else $('band').hidden = true;
+    $('trimTxt').textContent = manual ? `${fmtS(a)} till ${fmtS(b)} s (manuellt)`
+      : trim.auto ? `${fmtS(a)} till ${fmtS(b)} s (hittat automatiskt)` : 'Svingen hittas automatiskt';
+  }
+  $('trimStart').addEventListener('click', () => {
+    trim.start = vid.currentTime;
+    if (trim.end !== null && trim.end < trim.start + 1) trim.end = null;
+    trimUI();
+  });
+  $('trimEnd').addEventListener('click', () => {
+    trim.end = vid.currentTime;
+    if (trim.start !== null && trim.start > trim.end - 1) trim.start = null;
+    if (trim.end < 1) trim.end = null;
+    trimUI();
+  });
+  $('trimAuto').addEventListener('click', () => { trim.start = trim.end = null; trimUI(); });
 
   // Kom ihåg hand och längd i den här webbläsaren
   try {
@@ -38,6 +66,7 @@ import { analyzeSwing, BONES, P } from './analysis.js';
     $('phaseBtns').hidden = true;
     $('lower').hidden = true;
     $('flags').innerHTML = '';
+    trim.start = trim.end = trim.auto = null;
     $('empty').hidden = true;
     $('player').hidden = false;
     $('fileLbl').textContent = f.name.length > 34 ? 'Video vald: ' + f.name.slice(0, 30) + '…' : 'Video vald: ' + f.name;
@@ -47,7 +76,8 @@ import { analyzeSwing, BONES, P } from './analysis.js';
   });
   vid.addEventListener('loadedmetadata', () => {
     $('go').disabled = false;
-    if (vid.duration > 30) showErr('Videon är längre än 30 sekunder. Klipp den runt svingen i Bilder-appen för snabbare och säkrare analys.');
+    trimUI();
+    if (vid.duration > 60) showErr('Videon är längre än en minut. Appen letar bara efter svingen i den första minuten, så beskär gärna med knapparna under videon.');
     draw();
   });
   vid.addEventListener('error', () => showErr('Videon gick inte att öppna i webbläsaren. Prova en annan video, eller spela in i formatet "Mest kompatibelt" (Inställningar, Kamera, Format).'));
@@ -122,7 +152,9 @@ import { analyzeSwing, BONES, P } from './analysis.js';
     if (!result || !vid.videoWidth) return;
     const r = contentRect(vid, vid.videoWidth, vid.videoHeight);
     // vid fyller boxen, så rektangeln gäller även canvasen
-    const i = Math.max(0, Math.min(result.n - 1, Math.round(vid.currentTime * fpsUsed)));
+    const raw = Math.round((vid.currentTime - result.t0) * fpsUsed);
+    if (raw < -2 || raw > result.n + 1) { $('lower').hidden = true; return; } // utanför det analyserade fönstret
+    const i = Math.max(0, Math.min(result.n - 1, raw));
     const s = r.s * (vid.videoWidth / result.W);
     drawPose(ctx, result, i, r.x + (box.clientWidth - vid.clientWidth) / 2, r.y + (box.clientHeight - vid.clientHeight) / 2, s, 1);
     const cur = PHASES.find(([k]) => Math.abs(result.phases[k] - i) <= 1);
@@ -193,17 +225,34 @@ import { analyzeSwing, BONES, P } from './analysis.js';
       // iOS visar inga bildrutor förrän videon spelats en gång
       try { await vid.play(); vid.pause(); } catch {}
       const lm = await ensureLandmarker();
-      const dur = Math.min(vid.duration, 30);
-      fpsUsed = dur <= 10 ? 60 : Math.max(15, Math.floor(600 / dur));
-      const n = Math.floor(dur * fpsUsed);
+      const dur = vid.duration;
+      // Tidsstämplarna till analysmotorn måste öka och följa bildrutornas avstånd
+      const detect = (step) => { tsBase += step; return lm.detectForVideo(vid, Math.round(tsBase)).landmarks?.[0] || null; };
+      let t0 = 0, t1 = Math.min(dur, 30);
+      if (trim.start !== null || trim.end !== null) {
+        t0 = trim.start ?? 0; t1 = trim.end ?? dur;
+      } else if (dur > 6) {
+        // Grov sökning efter svingen, 8 bildrutor per sekund
+        const cf = 8, cEnd = Math.min(dur, 60), cn = Math.floor(cEnd * cf);
+        const coarse = [];
+        for (let i = 0; i < cn; i++) {
+          const t = i / cf;
+          await seekTo(t);
+          coarse.push({ t, lm: detect(1000 / cf) });
+          if (i % 2 === 0) progress(0.18 + 0.22 * (i / cn), `Letar efter svingen: ${fmtS(t)} av ${fmtS(cEnd)} s`);
+        }
+        const w = findSwingWindow(coarse, vid.videoWidth, vid.videoHeight, cf, dur);
+        if (w) { t0 = w.start; t1 = w.end; trim.auto = { start: t0, end: t1 }; trimUI(); }
+      }
+      const span = Math.max(0.5, t1 - t0);
+      fpsUsed = span <= 10 ? 60 : Math.max(15, Math.floor(600 / span));
+      const n = Math.floor(span * fpsUsed);
       const frames = [];
       for (let i = 0; i < n; i++) {
-        const t = i / fpsUsed;
+        const t = t0 + i / fpsUsed;
         await seekTo(t);
-        tsBase += 1000 / fpsUsed;
-        const r = lm.detectForVideo(vid, Math.round(tsBase));
-        frames.push({ t, lm: r.landmarks?.[0] || null });
-        if (i % 3 === 0) progress(0.18 + 0.78 * (i / n), `Analyserar bildruta ${i + 1} av ${n}`);
+        frames.push({ t, lm: detect(1000 / fpsUsed) });
+        if (i % 3 === 0) progress(0.4 + 0.56 * (i / n), `Analyserar svingen: bildruta ${i + 1} av ${n}`);
       }
       const res = analyzeSwing(frames, {
         W: vid.videoWidth, H: vid.videoHeight, fps: fpsUsed,
@@ -211,6 +260,7 @@ import { analyzeSwing, BONES, P } from './analysis.js';
       });
       if (!res.ok) { showErr(res.error); $('prog').hidden = true; return; }
       result = res;
+      res.t0 = t0;
       progress(0.97, 'Tar fram bilder av faserna');
       await renderResults(res);
       $('prog').hidden = true;

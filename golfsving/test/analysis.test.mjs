@@ -1,6 +1,6 @@
 // Tester med syntetiska svingar. Kör: node golfsving/test/analysis.test.mjs
 import assert from 'node:assert/strict';
-import { analyzeSwing, P } from '../analysis.js';
+import { analyzeSwing, findSwingWindow, P } from '../analysis.js';
 
 const FPS = 60;
 const W = 1080, H = 1920;
@@ -241,6 +241,35 @@ test('tål brus i punkterna', () => {
     const bad = res.metrics.filter((m) => m.status === 'bad').map((m) => m.id + ' ' + m.display);
     assert.deepEqual(bad, []);
   }
+});
+
+test('hittar svingen i ett långt klipp', () => {
+  // 5 s stillastående före och 4 s efter svingen, glest tagna bildrutor (8 per sekund)
+  const swing = makeFrames(frontPose, {});
+  const still0 = swing[0].lm, still1 = swing[swing.length - 1].lm;
+  const all = [];
+  const pad0 = 5, pad1 = 4;
+  for (let i = 0; i < pad0 * FPS; i++) all.push({ t: i / FPS, lm: still0 });
+  swing.forEach((f, i) => all.push({ t: pad0 + i / FPS, lm: f.lm }));
+  for (let i = 0; i < pad1 * FPS; i++) all.push({ t: pad0 + swing.length / FPS + i / FPS, lm: still1 });
+  const sparse = all.filter((_, i) => i % Math.round(FPS / 8) === 0);
+  const dur = all[all.length - 1].t;
+  const w = findSwingWindow(sparse, W, H, 8, dur);
+  assert.ok(w, 'fönster hittat');
+  // Svingen: uppställning 5,6 s, topp 6,5 s, träff 6,8 s, avslut ca 7,4 s
+  assert.ok(w.start <= 5.6 && w.start >= 3.5, 'start ' + w.start);
+  assert.ok(w.end >= 7.4 && w.end <= 9.5, 'slut ' + w.end);
+  // Analysen av bara fönstret ger samma faser
+  const win = all.filter((f) => f.t >= w.start && f.t <= w.end);
+  const res = analyzeSwing(win, { W, H, fps: FPS, heightCm: 180, view: 'auto', hand: 'R' });
+  assert.ok(res.ok, res.error);
+  assert.ok(Math.abs(res.times.top - 6.5) < 0.07 && Math.abs(res.times.impact - 6.8) < 0.07, JSON.stringify(res.times));
+});
+
+test('ingen sving i klippet ger null', () => {
+  const still = makeFrames(frontPose, {})[0].lm;
+  const frames = Array.from({ length: 40 }, (_, i) => ({ t: i / 8, lm: still }));
+  assert.equal(findSwingWindow(frames, W, H, 8, 5), null);
 });
 
 console.log(`\n${pass} tester godkända`);

@@ -90,7 +90,7 @@
           <li>Telefonen i höfthöjd, 3 till 4 meter bort, gärna på stativ.</li>
           <li>Hela kroppen och klubban i bild, från uppställning till avslut.</li>
           <li>Bakre kameran, 60 bilder per sekund, inte slow motion.</li>
-          <li>Klipp till 2 till 8 sekunder runt svingen.</li>
+          <li>Appen hittar själv svingen i klippet, men du kan också beskära med knapparna under videon.</li>
         </ul>
       </div>
       <div class="player" id="player" hidden>
@@ -102,6 +102,7 @@
         <div class="controls">
           <button id="play" type="button" aria-label="Spela">Spela</button>
           <div class="track">
+            <div class="band" id="band" hidden></div>
             <div class="flags" id="flags"></div>
             <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position i videon">
           </div>
@@ -109,6 +110,14 @@
             <button type="button" data-rate="1">1x</button>
             <button type="button" data-rate="0.5">½x</button>
             <button type="button" data-rate="0.25" class="on">¼x</button>
+          </div>
+        </div>
+        <div class="trim">
+          <p><b>Beskärning</b> <span id="trimTxt">Svingen hittas automatiskt</span></p>
+          <div class="trimBtns">
+            <button type="button" id="trimStart">Start här</button>
+            <button type="button" id="trimEnd">Slut här</button>
+            <button type="button" id="trimAuto" disabled>Automatiskt</button>
           </div>
         </div>
         <div class="phases" id="phaseBtns" hidden></div>
