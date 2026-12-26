@@ -1,0 +1,16 @@
+{
+  "name": "iphone-styrning",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Styr en iPhone från en Mac via Appium och XCUITest",
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env forsta-skript.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "webdriverio": "^9.0.0"
+  }
+}
