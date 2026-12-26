@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Sidan får bara hämta sina egna filer och typsnitt. Det stoppar bland annat analysbibliotekets statistik till Google. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'">
 <title>Svinganalys</title>
 <meta name="claude:search" content="En golfapp som analyserar en filmad golfsving direkt i webbläsaren. Man väljer en video tagen framifrån eller bakifrån, anger höger- eller vänsterhänt, och får ett skelett ritat över videon, svingens faser och ett scorekort med mått som tempo, huvudrörelse, ryggvinkel och viktförflyttning, med övningar för rangen. Sidan ser ut som en illustrerad golfbana med fairway, flagga och ett klassiskt scorekort.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
