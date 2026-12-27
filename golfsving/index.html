@@ -60,13 +60,24 @@
         </ul>
       </div>
       <div class="player" id="player" hidden>
-        <div class="vbox" id="vbox">
+        <span id="stageSentinel" class="sentinel" aria-hidden="true"></span>
+        <div class="vbox" id="vbox" tabindex="0" aria-label="Video. Dra åt sidan eller använd piltangenterna för att stega bild för bild.">
+          <div class="focusChip" id="focusChip" hidden><span id="focusTxt"></span><button type="button" id="focusClear" aria-label="Sluta visa måttet">Stäng</button></div>
+          <p class="scrubHint" id="scrubHint" hidden>Dra åt sidan i videon för att stega bild för bild</p>
+          <div class="mini" role="group" aria-label="Videokontroller">
+            <button type="button" id="mPrev" aria-label="Föregående bildruta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <button type="button" id="mPlay">Spela</button>
+            <button type="button" id="mNext" aria-label="Nästa bildruta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+            <button type="button" id="mClose" aria-label="Stäng den flytande videon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
           <video id="vid" playsinline muted preload="auto"></video>
           <canvas id="ov"></canvas>
           <div class="lower" id="lower" hidden><b id="lowerPhase">Uppställning</b><span id="lowerInfo"></span></div>
         </div>
         <div class="controls">
+          <button id="prevF" class="stepB" type="button" aria-label="Föregående bildruta" title="Föregående bildruta (vänsterpil)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
           <button id="play" type="button" aria-label="Spela">Spela</button>
+          <button id="nextF" class="stepB" type="button" aria-label="Nästa bildruta" title="Nästa bildruta (högerpil)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
           <div class="track">
             <div class="band" id="band" hidden></div>
             <div class="flags" id="flags"></div>
