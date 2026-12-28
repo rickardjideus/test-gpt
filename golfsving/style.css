@@ -91,7 +91,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .tips{margin:0;padding-left:20px;font-size:15px;color:#cfe3d6}
 .tips li{margin:3px 0}
 
-.player{display:flex;flex-direction:column;flex:1}
+.player{display:flex;flex-direction:column;flex:1;position:relative}
 .vbox{position:relative;flex:1;display:flex;align-items:center;justify-content:center;background:#000;min-height:300px;max-height:72vh}
 .vbox video{width:100%;height:100%;max-height:72vh;object-fit:contain;display:block}
 .vbox canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -238,8 +238,47 @@ details[open]>summary .gauge.mini{visibility:hidden;height:0;margin:0}
 .gkey .ball::before{background:#fff;border-radius:50%;box-shadow:0 0 0 1px #9aa}
 .gscale{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute)}
 
-.about{margin-top:48px;padding:8px 0 56px;background:var(--fair);border-top:1px solid var(--line)}
+.about{margin-top:40px;padding:24px 0 48px;background:var(--fair);border-top:1px solid var(--line)}
+.aboutBox>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:10px;min-height:46px;padding:0 20px;border:2px solid var(--deep);border-radius:999px;font-weight:700;color:var(--deep);background:var(--card)}
+.aboutBox>summary::-webkit-details-marker{display:none}
+.aboutBox>summary::after{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+.aboutBox[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
+.aboutBox[open] .cols{margin-top:22px}
+:root[data-theme=dark] .aboutBox>summary{color:#f3f6ee;border-color:#f3f6ee}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .aboutBox>summary{color:#f3f6ee;border-color:#f3f6ee}}
 .about .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:22px}
 .about p{margin:0;color:var(--mute)}
 
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Bild för bild */
+.stepB{width:44px;padding:0!important;display:grid;place-items:center}
+.stepB svg,.mini svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.vbox{touch-action:pan-y;cursor:grab;outline:none}
+.vbox:focus-visible{box-shadow:inset 0 0 0 3px var(--flag)}
+.vbox.scrub{cursor:ew-resize}
+.scrubHint{position:absolute;left:50%;top:12px;transform:translateX(-50%);margin:0;background:rgb(0 0 0/.62);color:#fff;font-size:13px;padding:6px 12px;border-radius:999px;z-index:3;white-space:nowrap;pointer-events:none}
+.sentinel{position:absolute;left:0;top:0;width:1px;height:55%;pointer-events:none}
+
+/* Hålet som visas i videon */
+.focusChip{position:absolute;right:10px;top:10px;z-index:4;display:flex;align-items:center;gap:8px;max-width:calc(100% - 20px);background:var(--flag);color:#0f2a1c;font-weight:700;font-size:14px;border-radius:10px;padding:4px 4px 4px 12px;box-shadow:0 2px 10px rgb(0 0 0/.35)}
+.focusChip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.focusChip button{min-height:34px;border:0;border-radius:8px;background:#0f2a1c;color:#fff;padding:0 10px;font-weight:600;cursor:pointer}
+.showBtn{justify-self:start;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--deep);background:var(--card);color:var(--ink);font-weight:700;cursor:pointer}
+.showBtn svg{width:16px;height:16px;fill:currentColor}
+.showBtn.on{background:var(--flag);border-color:var(--flag);color:#0f2a1c}
+:root[data-theme=dark] .showBtn:not(.on){border-color:#f3f6ee}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .showBtn:not(.on){border-color:#f3f6ee}}
+
+/* Flytande spelare */
+.mini{display:none}
+.stage.floating .player{padding-top:var(--ph,300px)}
+.stage.floating .vbox{position:fixed;z-index:60;min-height:0;max-height:none;background:#000;box-shadow:0 10px 30px rgb(0 0 0/.45);right:16px;bottom:16px;width:min(380px,42vw);height:min(420px,60vh);border-radius:14px;overflow:hidden}
+.stage.floating .vbox video{max-height:none}
+.stage.floating .mini{display:flex;position:absolute;left:0;right:0;bottom:0;z-index:5;gap:6px;justify-content:center;padding:8px;background:linear-gradient(transparent,rgb(0 0 0/.7))}
+.mini button{min-height:40px;min-width:44px;padding:0 12px;border-radius:10px;border:1px solid #ffffff55;background:rgb(0 0 0/.45);color:#fff;font-weight:600;display:grid;place-items:center;cursor:pointer}
+.stage.floating .lower{bottom:58px}
+.stage.floating .scrubHint{display:none}
+@media(max-width:860px){
+  .stage.floating .vbox{left:0;right:0;top:0;bottom:auto;width:100%;height:40vh;border-radius:0 0 14px 14px}
+}

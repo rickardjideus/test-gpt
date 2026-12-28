@@ -61,7 +61,7 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
     url = URL.createObjectURL(f);
     vid.src = url;
     vid.playbackRate = 0.25;
-    result = null;
+    result = null; focus = null;
     $('results').hidden = true;
     $('phaseBtns').hidden = true;
     $('lower').hidden = true;
@@ -82,9 +82,48 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
   });
   vid.addEventListener('error', () => showErr('Videon gick inte att öppna i webbläsaren. Prova en annan video, eller spela in i formatet "Mest kompatibelt" (Inställningar, Kamera, Format).'));
 
+  // Bild för bild: knappar, piltangenter och dra i videon
+  const frameDt = () => 1 / (result?.vfps || 30);
+  function step(n) {
+    vid.pause(); stopAt = null;
+    vid.currentTime = Math.max(0, Math.min(vid.duration || 0, vid.currentTime + n * frameDt()));
+  }
+  for (const [idb, n] of [['prevF', -1], ['nextF', 1], ['mPrev', -1], ['mNext', 1]]) $(idb).addEventListener('click', () => step(n));
+  $('stage').addEventListener('keydown', (e) => {
+    if (e.target.matches('input[type=range]')) return;
+    if (e.key === 'ArrowLeft' || e.key === ',') { e.preventDefault(); step(-1); }
+    if (e.key === 'ArrowRight' || e.key === '.') { e.preventDefault(); step(1); }
+    if (e.key === ' ' && e.target === $('vbox')) { e.preventDefault(); $('play').click(); }
+  });
+  {
+    // Dra åt sidan i videon för att stega: ungefär en bildruta per 6 pixlar
+    const vb = $('vbox');
+    let drag = null;
+    vb.addEventListener('pointerdown', (e) => {
+      if (!vid.duration || e.target.closest('button')) return;
+      drag = { x: e.clientX, t: vid.currentTime, moved: false, id: e.pointerId };
+    });
+    vb.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) < 8) return;
+      if (!drag.moved) { drag.moved = true; vb.setPointerCapture(e.pointerId); vid.pause(); stopAt = null; vb.classList.add('scrub'); }
+      vid.currentTime = Math.max(0, Math.min(vid.duration, drag.t + Math.round(dx / 6) * frameDt()));
+    });
+    const end = () => {
+      if (drag && !drag.moved && !matchMedia('(pointer:coarse)').matches) $('play').click();
+      if (drag?.moved) localStorage.setItem('golfsving-scrub', '1'), ($('scrubHint').hidden = true);
+      drag = null; vb.classList.remove('scrub');
+    };
+    vb.addEventListener('pointerup', end);
+    vb.addEventListener('pointercancel', () => { drag = null; vb.classList.remove('scrub'); });
+  }
+  const syncSpeeds = () => document.querySelectorAll('.speeds button').forEach((x) => x.classList.toggle('on', Number(x.dataset.rate) === vid.playbackRate));
+
   $('play').addEventListener('click', () => { if (vid.paused) vid.play().catch(() => {}); else vid.pause(); });
-  vid.addEventListener('play', () => { $('play').textContent = 'Paus'; loop(); });
-  vid.addEventListener('pause', () => { $('play').textContent = 'Spela'; });
+  $('mPlay').addEventListener('click', () => $('play').click());
+  vid.addEventListener('play', () => { $('play').textContent = 'Paus'; $('mPlay').textContent = 'Paus'; loop(); });
+  vid.addEventListener('pause', () => { $('play').textContent = 'Spela'; $('mPlay').textContent = 'Spela'; });
   vid.addEventListener('timeupdate', () => { if (vid.duration) $('seek').value = Math.round((vid.currentTime / vid.duration) * 1000); });
   vid.addEventListener('seeked', draw);
   $('seek').addEventListener('input', () => { if (vid.duration) vid.currentTime = ($('seek').value / 1000) * vid.duration; });
@@ -137,6 +176,95 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
     }
   }
 
+  // Fokus: vilket hål som visas i videon och hur det ritas
+  let focus = null;
+  function focusSpec(m, res) {
+    const L = res.hand === 'R' ? 'l' : 'r', T = res.hand === 'R' ? 'r' : 'l';
+    const id = (side, part) => P[side + part];
+    const S = {
+      tempo: { at: 'top', kind: 'tempo' },
+      headHeight: { at: 'impact', kind: 'shift', what: 'head', axis: 'y' },
+      headBack: res.view === 'front' ? { at: 'top', kind: 'shift', what: 'head', axis: 'x' } : { at: 'impact', kind: 'shift', what: 'head', axis: 'x' },
+      headImpact: { at: 'impact', kind: 'shift', what: 'head', axis: 'x' },
+      sway: { at: 'top', kind: 'shift', what: 'hip', axis: 'x' },
+      reversePivot: { at: 'top', kind: 'spine', vertical: true },
+      weightImpact: { at: 'impact', kind: 'shift', what: 'hip', axis: 'x' },
+      weightFinish: { at: 'finish', kind: 'finish', ankle: id(L, 'An') },
+      leadArm: { at: 'top', kind: 'angle', ids: [id(L, 'Sh'), id(L, 'El'), id(L, 'Wr')] },
+      rotation: { at: 'top', kind: 'lines' },
+      earlyExt: { at: 'impact', kind: 'spine' },
+      hipsToBall: { at: 'impact', kind: 'shift', what: 'hip', axis: 'x' },
+      trailKnee: { at: 'top', kind: 'angle', ids: [id(T, 'Hip'), id(T, 'Kn'), id(T, 'An')] },
+      overTop: { at: 'impact', kind: 'path' },
+    };
+    return S[m.id] || { at: 'top', kind: 'none' };
+  }
+
+  function drawFocus(ctx, res, i, ox, oy, s, lw, f) {
+    const g = (id, k = i) => ({ x: ox + res.pts[id][k].x * s, y: oy + res.pts[id][k].y * s });
+    const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    const head = (k) => { const n = g(P.nose, k), l = g(P.lEar, k), r = g(P.rEar, k); return { x: (n.x + l.x + r.x) / 3, y: (n.y + l.y + r.y) / 3 }; };
+    const hip = (k) => mid(g(P.lHip, k), g(P.rHip, k));
+    const sh = (k) => mid(g(P.lSh, k), g(P.rSh, k));
+    const hands = (k) => mid(g(P.lWr, k), g(P.rWr, k));
+    const a = res.phases.address;
+    const Y = '#ffd23f', R = '#ff6b5e', Wt = 'rgba(255,255,255,.9)';
+    const line = (p, q, col, w = 4, dash) => { ctx.setLineDash(dash ? [7 * lw, 6 * lw] : []); ctx.strokeStyle = col; ctx.lineWidth = w * lw; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke(); ctx.setLineDash([]); };
+    const dot = (p, col, r = 6) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p.x, p.y, r * lw, 0, Math.PI * 2); ctx.fill(); };
+    const arrow = (p, q, col) => {
+      const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < 6 * lw) return;
+      line(p, q, col, 4);
+      const ang = Math.atan2(q.y - p.y, q.x - p.x), h = 12 * lw;
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(q.x, q.y);
+      ctx.lineTo(q.x - h * Math.cos(ang - 0.45), q.y - h * Math.sin(ang - 0.45));
+      ctx.lineTo(q.x - h * Math.cos(ang + 0.45), q.y - h * Math.sin(ang + 0.45)); ctx.fill();
+    };
+    const path = (from, to, col, w = 4) => {
+      ctx.strokeStyle = col; ctx.lineWidth = w * lw; ctx.lineJoin = 'round'; ctx.beginPath();
+      for (let k = from; k <= to; k++) { const p = hands(k); k === from ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y); }
+      ctx.stroke();
+    };
+    const H = ctx.canvas.height;
+    if (f.kind === 'shift') {
+      const get = f.what === 'head' ? head : hip;
+      const p0 = get(a), p1 = get(i);
+      if (f.axis === 'x') {
+        line({ x: p0.x, y: p0.y - 90 * lw }, { x: p0.x, y: p0.y + 90 * lw }, Wt, 3, true);
+        line({ x: p1.x, y: p1.y - 90 * lw }, { x: p1.x, y: p1.y + 90 * lw }, Y, 3);
+        arrow({ x: p0.x, y: p1.y }, p1, R);
+      } else {
+        line({ x: p0.x - 80 * lw, y: p0.y }, { x: p0.x + 80 * lw, y: p0.y }, Wt, 3, true);
+        line({ x: p1.x - 80 * lw, y: p1.y }, { x: p1.x + 80 * lw, y: p1.y }, Y, 3);
+        arrow({ x: p1.x, y: p0.y }, p1, R);
+      }
+      dot(p1, Y);
+    } else if (f.kind === 'spine') {
+      const h0 = hip(a), s0 = sh(a), h1 = hip(i), s1 = sh(i), k = 1.35;
+      if (f.vertical) line(h1, { x: h1.x, y: h1.y - Math.hypot(s1.x - h1.x, s1.y - h1.y) * k }, Wt, 3, true);
+      else line(h1, { x: h1.x + (s0.x - h0.x) * k, y: h1.y + (s0.y - h0.y) * k }, Wt, 3, true);
+      line(h1, { x: h1.x + (s1.x - h1.x) * k, y: h1.y + (s1.y - h1.y) * k }, R, 5);
+      dot(h1, Y);
+    } else if (f.kind === 'angle') {
+      const [p, q, r] = f.ids.map((id) => g(id));
+      line(p, q, R, 6); line(q, r, R, 6); dot(q, Y, 7);
+      const a1 = Math.atan2(p.y - q.y, p.x - q.x), a2 = Math.atan2(r.y - q.y, r.x - q.x);
+      let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      ctx.strokeStyle = Y; ctx.lineWidth = 3 * lw; ctx.beginPath(); ctx.arc(q.x, q.y, 26 * lw, a1, a1 + d, d < 0); ctx.stroke();
+    } else if (f.kind === 'lines') {
+      line(g(P.lSh), g(P.rSh), R, 6); line(g(P.lHip), g(P.rHip), Y, 6);
+      line(g(P.lSh, a), g(P.rSh, a), Wt, 2, true); line(g(P.lHip, a), g(P.rHip, a), Wt, 2, true);
+    } else if (f.kind === 'finish') {
+      const an = g(f.ankle);
+      line({ x: an.x, y: an.y }, { x: an.x, y: an.y - H * 0.5 }, Wt, 3, true);
+      dot(hip(i), Y, 8);
+    } else if (f.kind === 'tempo' || f.kind === 'path') {
+      const { address: pa, top: pt, impact: pi } = res.phases;
+      path(pa, pt, Wt, 3);
+      path(pt, Math.min(i, pi), f.kind === 'tempo' ? Y : R, 5);
+      dot(hands(pt), Y, 6);
+    }
+  }
+
   function draw() {
     const box = $('vbox');
     const dpr = window.devicePixelRatio || 1;
@@ -152,7 +280,11 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
     if (raw < -2 || raw > result.n + 1) { $('lower').hidden = true; return; } // utanför det analyserade fönstret
     const i = Math.max(0, Math.min(result.n - 1, raw));
     const s = r.s * (vid.videoWidth / result.W);
-    drawPose(ctx, result, i, r.x + (box.clientWidth - vid.clientWidth) / 2, r.y + (box.clientHeight - vid.clientHeight) / 2, s, 1);
+    const ox = r.x + (box.clientWidth - vid.clientWidth) / 2, oy = r.y + (box.clientHeight - vid.clientHeight) / 2;
+    if (focus) ctx.globalAlpha = 0.4;
+    drawPose(ctx, result, i, ox, oy, s, 1);
+    ctx.globalAlpha = 1;
+    if (focus) drawFocus(ctx, result, i, ox, oy, s, 1, focus.spec);
     const cur = PHASES.find(([k]) => Math.abs(result.phases[k] - i) <= 1);
     document.querySelectorAll('#phaseBtns button').forEach((b) => b.classList.toggle('on', !!cur && b.dataset.k === cur[0]));
     // Sändningsgrafik: senaste fasen som passerats
@@ -161,7 +293,42 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
     $('lowerPhase').textContent = last[1];
     $('lowerInfo').textContent = result.slow > 1 ? `Slow motion ${result.slow}x` : `${vid.currentTime.toFixed(2).replace('.', ',')} s`;
     $('lower').hidden = false;
+    $('focusChip').hidden = !focus;
+    if (focus) $('focusTxt').textContent = `${focus.m.name}: ${focus.m.display}`;
   }
+
+  function showFocus(m) {
+    if (!result) return;
+    focus = { m, spec: focusSpec(m, result) };
+    floatClosed = false;
+    vid.pause();
+    const t = result.times[focus.spec.at];
+    if (focus.spec.kind === 'tempo' || focus.spec.kind === 'path') {
+      // Spela upp svingen långsamt fram till träffen så att banan ritas
+      seekTo(result.times[focus.spec.kind === 'tempo' ? 'address' : 'top']).then(() => { draw(); vid.playbackRate = result.slow > 1 ? 1 : 0.25; syncSpeeds(); vid.play().catch(() => {}); stopAt = result.times.impact; });
+    } else vid.currentTime = t;
+    updateFloat();
+    draw();
+  }
+  function clearFocus() { focus = null; draw(); document.querySelectorAll('#cards .showBtn.on').forEach((b) => b.classList.remove('on')); }
+  let stopAt = null;
+  vid.addEventListener('timeupdate', () => { if (stopAt !== null && vid.currentTime >= stopAt) { vid.pause(); vid.currentTime = stopAt; stopAt = null; } });
+  vid.addEventListener('pause', () => { if (stopAt !== null && vid.currentTime < stopAt - 0.05) stopAt = null; });
+
+  // Flytande spelare: när videon har scrollats ur bild och resultatet visas följer den med
+  let floatClosed = false, stageVisible = true, resultsVisible = false;
+  function updateFloat() {
+    const on = !!result && !stageVisible && resultsVisible && !floatClosed;
+    const st = $('stage');
+    if (on === st.classList.contains('floating')) return;
+    if (on) $('player').style.setProperty('--ph', $('vbox').offsetHeight + 'px');
+    st.classList.toggle('floating', on);
+    draw();
+  }
+  new IntersectionObserver(([e]) => { stageVisible = e.isIntersecting; updateFloat(); }, { threshold: 0 }).observe($('stageSentinel'));
+  new IntersectionObserver(([e]) => { resultsVisible = e.isIntersecting; updateFloat(); }, { threshold: 0 }).observe($('results'));
+  $('mClose').addEventListener('click', () => { floatClosed = true; updateFloat(); });
+  $('focusClear').addEventListener('click', clearFocus);
 
   // Laddar analysmotorn första gången
   async function ensureLandmarker() {
@@ -274,7 +441,7 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
       }
       if (res.ok) res.slow = k;
       if (!res.ok) { showErr(res.error); $('prog').hidden = true; return; }
-      result = res;
+      result = res; focus = null;
       res.t0 = t0;
       res.vfps = fpsUsed;
       progress(0.97, 'Tar fram bilder av faserna');
@@ -384,6 +551,7 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
         return `<details${m.status === 'bad' ? ' open' : ''}>
           <summary aria-label="${esc(label)}"><span class="no">${idx + 1}</span><span class="nm">${esc(m.name)}<span class="good">Bra är ${esc(goodTxt(m))}. <b class="${SYM[m.status]}">${esc(missTxt(m))}</b></span>${m.linked && linkTxt ? `<small>Kan förklara ${linkTxt}</small>` : ''}</span><span class="vl">${esc(m.display)}</span><span class="sym ${SYM[m.status]}" title="${LABEL[m.status]}">${4 + strokes[m.status]}</span>${gauge(m, 'mini')}</summary>
           <div class="more">
+            <button type="button" class="showBtn" data-i="${idx}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Visa i videon</button>
             <div>${gauge(m)}
             <div class="gscale"><span>${esc(wd(sc.min, m))}</span><span>${esc(wd(sc.max, m))}</span></div></div>
             <p class="det">${esc(m.detail)}</p>
@@ -392,6 +560,20 @@ import { analyzeSwing, findSwingWindow, BONES, P } from './analysis.js';
           </div>
         </details>`;
       }).join('');
+    const pick = (i, btn) => {
+      document.querySelectorAll('#cards .showBtn').forEach((b) => b.classList.toggle('on', b === btn));
+      showFocus(res.metrics[i]);
+    };
+    $('cards').querySelectorAll('details').forEach((d, i) => {
+      const btn = d.querySelector('.showBtn');
+      // Öppnar man ett hål visas det direkt i videon
+      d.querySelector('summary').addEventListener('click', () => { if (!d.open) pick(i, btn); });
+      btn.addEventListener('click', () => {
+        pick(i, btn);
+        if (!$('stage').classList.contains('floating') && $('stage').getBoundingClientRect().bottom < 80) $('stage').scrollIntoView({ block: 'start', behavior: 'smooth' });
+      });
+    });
+    $('scrubHint').hidden = !!localStorage.getItem('golfsving-scrub');
     $('results').hidden = false;
   }
 }
